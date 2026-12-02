@@ -1,41 +1,27 @@
-  getLogs 10861674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10862174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10862674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10863174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10863674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10864174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10864674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10865174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10865674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10866174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10866674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10867174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10867674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10868174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10868674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10869174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10869674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10870174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10870674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10871174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10871674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10872174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10872674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10873174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10873674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10874174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10874674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10875174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10875674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10876174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10876674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10877174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10877674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10878174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10878674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10879174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10879674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10880174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10880674 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-  getLogs 10881174 failed: 400 Client Error: Bad Request for url: https://eth-mainnet.g.alchemy.com/v2/alch_g78TigarkBHPd5SOBXPHM
-No recipients found - adjust DROP_BLOCK/token.
+  page 0: cumulative unique recipients 783
+  page 1: cumulative unique recipients 1584
+  page 2: cumulative unique recipients 2376
+  page 3: cumulative unique recipients 3196
+  page 4: cumulative unique recipients 3977
+  page 5: cumulative unique recipients 4793
+distributor = 0x090d4613473dee047c3f2706764f49e0821d256e with 3073 unique recipients
+sampling 1200 recipients for features+labels
+  processed 0/1200
+  processed 100/1200
+  processed 200/1200
+  processed 300/1200
+  processed 400/1200
+  processed 500/1200
+  processed 600/1200
+  processed 700/1200
+  processed 800/1200
+  processed 900/1200
+  processed 1000/1200
+  processed 1100/1200
+
+usable wallets: 1200 | base retention rate: 73.4%
+
+=== RESULT ===
+ROC-AUC (pre-drop features predicting 90d retention): 0.629  (0.5 = no signal)
+Top-decile predicted retention: 81.7%  vs base 73.4%  (lift 1.11x)
+VERDICT: SIGNAL - pre-drop behaviour predicts retention, forecasting product viable
