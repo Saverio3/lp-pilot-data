@@ -18,8 +18,14 @@ from web3 import Web3
 POOL = os.environ.get("POOL", "0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640")  # ETH/USDC 0.05%
 WINDOW_DAYS = int(os.environ.get("WINDOW_DAYS", "180"))
 BLOCKS_PER_DAY = 7160
-KEY = os.environ.get("ALCHEMY_API_KEY", "")
-URL = f"https://eth-mainnet.g.alchemy.com/v2/{KEY}"
+KEY = os.environ.get("ALCHEMY_API_KEY", "").strip()
+# accept either a bare key, a full https URL, or an ALCHEMY_URL override
+if os.environ.get("ALCHEMY_URL"):
+    URL = os.environ["ALCHEMY_URL"].strip()
+elif KEY.startswith("http"):
+    URL = KEY
+else:
+    URL = f"https://eth-mainnet.g.alchemy.com/v2/{KEY}"
 
 POOL_ABI = json.loads("""[
  {"inputs":[],"name":"slot0","outputs":[{"type":"uint160","name":"sqrtPriceX96"},{"type":"int24","name":"tick"},{"type":"uint16"},{"type":"uint16"},{"type":"uint16"},{"type":"uint8"},{"type":"bool"}],"stateMutability":"view","type":"function"},
@@ -38,12 +44,30 @@ def log(m):
     print(m, flush=True); log_lines.append(str(m))
 
 def main():
-    if not KEY:
+    if not KEY and not os.environ.get("ALCHEMY_URL"):
         log("FATAL: ALCHEMY_API_KEY secret is empty. Add it under repo Settings -> Secrets -> Actions.")
         _flush(); sys.exit(1)
+
+    # diagnostic: raw eth_chainId, log HTTP status + body (key redacted) so we see 401/403/DNS
+    import urllib.request, urllib.error
+    safe_url = URL.replace(KEY, "***") if KEY and KEY in URL else URL
+    log(f"RPC url form: {safe_url}")
+    try:
+        req = urllib.request.Request(URL, method="POST",
+            data=json.dumps({"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}).encode(),
+            headers={"content-type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            body = r.read().decode()[:200]
+            log(f"eth_chainId HTTP {r.status}: {body}")
+    except urllib.error.HTTPError as e:
+        log(f"FATAL: RPC HTTP {e.code}: {e.read().decode()[:200]} "
+            f"(check the ALCHEMY_API_KEY secret value/app network)"); _flush(); sys.exit(1)
+    except Exception as e:
+        log(f"FATAL: RPC request failed: {e}"); _flush(); sys.exit(1)
+
     w3 = Web3(Web3.HTTPProvider(URL, request_kwargs={"timeout": 60}))
     if not w3.is_connected():
-        log("FATAL: cannot connect to Alchemy."); _flush(); sys.exit(1)
+        log("FATAL: web3 not connected despite chainId OK - unexpected."); _flush(); sys.exit(1)
 
     pool = w3.eth.contract(address=Web3.to_checksum_address(POOL), abi=POOL_ABI)
     spacing = pool.functions.tickSpacing().call()
