@@ -1,2 +1,15 @@
 RPC url form: https://eth-mainnet.g.alchemy.com/v2/***
-FATAL: RPC HTTP 403: {"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"ETH_MAINNET is not enabled for this app. Visit this page to enable the network: https://dashboard.alchemy.com/apps/d22cp7ea5lxzoy0d/networks"} (check the ALCHEMY_API_KEY secret value/app network)
+eth_chainId HTTP 200: {"jsonrpc":"2.0","id":1,"result":"0x1"}
+pool=0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640 fee=0.0005 tickSpacing=10 latest_block=26544701
+  snapshot 0/181 blk=25255901 price=1544.5 L=1514091076086571249
+  snapshot 20/181 blk=25399101 price=1524.9 L=2327338822594919705
+  snapshot 40/181 blk=25542301 price=1920.7 L=14135200961853926444
+  snapshot 60/181 blk=25685501 price=1872.0 L=7256397058586557875
+  snapshot 80/181 blk=25828701 price=2489.8 L=3821946516068828706
+  snapshot 100/181 blk=25971901 price=2475.5 L=5191036967330751456
+  snapshot 120/181 blk=26115101 price=2686.8 L=3037761822015483049
+  snapshot 140/181 blk=26258301 price=2393.4 L=2153771595051908383
+  snapshot 160/181 blk=26401501 price=2015.9 L=13335560484495513928
+  snapshot 180/181 blk=26544701 price=1676.5 L=1359914821538296037
+[ok] timeseries rows=181 (active liquidity + price) -> data/onchain_timeseries.parquet
+[ok] tick distribution: 1507 initialized ticks -> data/onchain_tickdist.parquet
