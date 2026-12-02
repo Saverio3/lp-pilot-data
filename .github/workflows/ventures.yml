@@ -1,0 +1,37 @@
+name: ventures-pilots
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ventures/**'
+      - '.github/workflows/ventures.yml'
+permissions:
+  contents: write
+jobs:
+  pilots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install requests pandas numpy scipy scikit-learn tabulate
+      - run: mkdir -p ventures/event_study/results ventures/predmarket_quant/results ventures/airdrop_retention/results
+      - name: Pilot A - event study (free, DeFiLlama)
+        if: always()
+        run: python ventures/event_study/event_study.py 2>&1 | tee ventures/event_study/results/stdout.txt || true
+      - name: Pilot C - prediction-market quant (Polymarket)
+        if: always()
+        run: python ventures/predmarket_quant/predmarket_quant.py 2>&1 | tee ventures/predmarket_quant/results/stdout.txt || true
+      - name: Pilot B - airdrop retention (Alchemy, slow)
+        if: always()
+        env:
+          ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
+        run: python ventures/airdrop_retention/airdrop_retention.py 2>&1 | tee ventures/airdrop_retention/results/stdout.txt || true
+      - if: always()
+        run: |
+          git config user.name "data-bot"
+          git config user.email "data-bot@users.noreply.github.com"
+          git add ventures/ || true
+          git commit -m "ventures pilots A/B/C results" || exit 0
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 10; done
