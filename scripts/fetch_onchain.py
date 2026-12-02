@@ -180,3 +180,5 @@ def _flush():
 
 if __name__ == "__main__":
     main()
+
+# re-run: ETH mainnet enabled on Alchemy app (2026-12-02)
