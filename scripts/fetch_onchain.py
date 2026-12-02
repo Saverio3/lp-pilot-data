@@ -101,44 +101,10 @@ def main():
         time.sleep(0.03)
 
     ts_df = pd.DataFrame(rows).sort_values("block").reset_index(drop=True)
-
-    # ---- daily swap volume & fees via getLogs (chunked) ----
-    swap_topic = w3.keccak(text="Swap(address,address,int256,int256,uint160,uint128,int24)").hex()
-    vol_by_day = {}
-    CHUNK = 1800
-    b = start
-    while b <= latest:
-        hi = min(b + CHUNK - 1, latest)
-        try:
-            logs = w3.eth.get_logs({"fromBlock": b, "toBlock": hi,
-                                    "address": Web3.to_checksum_address(POOL),
-                                    "topics": [swap_topic]})
-            for lg in logs:
-                ev = pool.events.Swap().process_log(lg)
-                amount0 = abs(ev["args"]["amount0"]) / 10**dec0   # USDC volume
-                day = (w3.eth.get_block(lg["blockNumber"])["timestamp"] // 86400) if False else lg["blockNumber"]
-                vol_by_day.setdefault(lg["blockNumber"], 0.0)
-                vol_by_day[lg["blockNumber"]] += amount0
-            log(f"  logs {b}-{hi}: {len(logs)} swaps")
-        except Exception as e:
-            log(f"  getLogs {b}-{hi} failed: {e}")
-        b = hi + 1
-
-    # map swap volume (keyed by block) onto snapshot days
-    if not ts_df.empty and vol_by_day:
-        vb = pd.Series(vol_by_day).sort_index()
-        edges = ts_df["block"].tolist() + [latest + 1]
-        day_vol = []
-        for j in range(len(ts_df)):
-            lo, hiB = edges[j], edges[j + 1]
-            day_vol.append(float(vb[(vb.index >= lo) & (vb.index < hiB)].sum()))
-        ts_df["volume_usd"] = day_vol
-        ts_df["fees_usd"] = ts_df["volume_usd"] * fee
-    else:
-        ts_df["volume_usd"] = 0.0; ts_df["fees_usd"] = 0.0
-
+    # fees come from the existing data/uniswap_pooldays.parquet (same pool) - joined in pilots_real.py.
+    # The on-chain-only quantity we need is active_liquidity(t) + price(t), captured above.
     ts_df.to_parquet("data/onchain_timeseries.parquet", index=False)
-    log(f"[ok] timeseries rows={len(ts_df)} -> data/onchain_timeseries.parquet")
+    log(f"[ok] timeseries rows={len(ts_df)} (active liquidity + price) -> data/onchain_timeseries.parquet")
 
     # ---- latest liquidity-by-tick distribution (Pilot 3) ----
     try:
