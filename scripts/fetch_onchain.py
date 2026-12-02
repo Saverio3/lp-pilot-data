@@ -1,150 +1,137 @@
 """
-Fetch REAL on-chain Uniswap v3 state for the liquidity/fee-share layer.
-Runs on GitHub Actions with repo secret ALCHEMY_API_KEY (archive access).
+Fetch REAL on-chain Uniswap v3 state (active liquidity + price) for MANY pools,
+across every EVM chain enabled on the Alchemy key. Runs on GitHub Actions.
 
-For the flagship pool (ETH/USDC 0.05%) over a trailing window it writes:
-  data/onchain_timeseries.parquet  - daily: block, ts, tick, price, active_liquidity,
-                                      volume_usd, fees_usd  (unlocks real Pilots 1 & 2)
-  data/onchain_tickdist.parquet     - latest liquidity-by-tick distribution (Pilot 3)
-  data/onchain_log.txt              - verbose log (always committed)
+Why this is cheap (the old benchmark blocker is gone): we do NOT replay swaps.
+Fees come from the existing daily pooldays aggregates; the only on-chain quantity
+we need is active_liquidity(t) + price(t) = ~2 light eth_calls per pool per day.
 
-Robust by design: the time series is written first and independently, so even if the
-tick-distribution scan fails the core data (enough for Pilots 1 & 2) still lands.
+Writes data/onchain_timeseries.parquet (pool, chain, date, ts, tick, price_usd,
+active_liquidity, is_usd) and, for the flagship pool, data/onchain_tickdist.parquet.
+Per-pool try/except: a failing pool is logged and skipped, partial results still land.
 """
 import os, sys, time, json
 import pandas as pd
 from web3 import Web3
 
-POOL = os.environ.get("POOL", "0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640")  # ETH/USDC 0.05%
-WINDOW_DAYS = int(os.environ.get("WINDOW_DAYS", "180"))
-BLOCKS_PER_DAY = 7160
 KEY = os.environ.get("ALCHEMY_API_KEY", "").strip()
-# accept either a bare key, a full https URL, or an ALCHEMY_URL override
-if os.environ.get("ALCHEMY_URL"):
-    URL = os.environ["ALCHEMY_URL"].strip()
-elif KEY.startswith("http"):
-    URL = KEY
-else:
-    URL = f"https://eth-mainnet.g.alchemy.com/v2/{KEY}"
+WINDOW_DAYS = int(os.environ.get("WINDOW_DAYS", "180"))
+FLAGSHIP = "0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640"   # ETH/USDC 0.05% -> tick distribution
+STABLES = {"USDC", "USDT", "DAI"}
+# blocks/day per chain (approx)
+CHAIN = {
+    "ethereum": ("eth-mainnet", 7160),
+    "base":     ("base-mainnet", 43200),
+    "arbitrum": ("arb-mainnet", 342000),
+    "bnb":      ("bnb-mainnet", 28800),
+}
 
 POOL_ABI = json.loads("""[
- {"inputs":[],"name":"slot0","outputs":[{"type":"uint160","name":"sqrtPriceX96"},{"type":"int24","name":"tick"},{"type":"uint16"},{"type":"uint16"},{"type":"uint16"},{"type":"uint8"},{"type":"bool"}],"stateMutability":"view","type":"function"},
+ {"inputs":[],"name":"slot0","outputs":[{"type":"uint160"},{"type":"int24"},{"type":"uint16"},{"type":"uint16"},{"type":"uint16"},{"type":"uint8"},{"type":"bool"}],"stateMutability":"view","type":"function"},
  {"inputs":[],"name":"liquidity","outputs":[{"type":"uint128"}],"stateMutability":"view","type":"function"},
  {"inputs":[],"name":"tickSpacing","outputs":[{"type":"int24"}],"stateMutability":"view","type":"function"},
  {"inputs":[],"name":"token0","outputs":[{"type":"address"}],"stateMutability":"view","type":"function"},
  {"inputs":[],"name":"token1","outputs":[{"type":"address"}],"stateMutability":"view","type":"function"},
- {"inputs":[],"name":"fee","outputs":[{"type":"uint24"}],"stateMutability":"view","type":"function"},
  {"inputs":[{"type":"int16"}],"name":"tickBitmap","outputs":[{"type":"uint256"}],"stateMutability":"view","type":"function"},
- {"inputs":[{"type":"int24"}],"name":"ticks","outputs":[{"type":"uint128","name":"liquidityGross"},{"type":"int128","name":"liquidityNet"},{"type":"uint256"},{"type":"uint256"},{"type":"int56"},{"type":"uint160"},{"type":"uint32"},{"type":"bool"}],"stateMutability":"view","type":"function"},
- {"anonymous":false,"inputs":[{"indexed":true,"type":"address"},{"indexed":true,"type":"address"},{"indexed":false,"type":"int256","name":"amount0"},{"indexed":false,"type":"int256","name":"amount1"},{"indexed":false,"type":"uint160"},{"indexed":false,"type":"uint128"},{"indexed":false,"type":"int24"}],"name":"Swap","type":"event"}
+ {"inputs":[{"type":"int24"}],"name":"ticks","outputs":[{"type":"uint128"},{"type":"int128","name":"liquidityNet"},{"type":"uint256"},{"type":"uint256"},{"type":"int56"},{"type":"uint160"},{"type":"uint32"},{"type":"bool"}],"stateMutability":"view","type":"function"}
 ]""")
+ERC20 = json.loads('[{"inputs":[],"name":"decimals","outputs":[{"type":"uint8"}],"stateMutability":"view","type":"function"}]')
 
 log_lines = []
-def log(m):
-    print(m, flush=True); log_lines.append(str(m))
+def log(m): print(m, flush=True); log_lines.append(str(m))
+def flush():
+    with open("data/onchain_log.txt", "w") as f: f.write("\n".join(log_lines))
+
+def w3_for(chain):
+    host = CHAIN[chain][0]
+    return Web3(Web3.HTTPProvider(f"https://{host}.g.alchemy.com/v2/{KEY}", request_kwargs={"timeout": 60}))
+
+def fetch_pool(w3, row, decimals_cache):
+    pool = Web3.to_checksum_address(row["pool"])
+    c = w3.eth.contract(address=pool, abi=POOL_ABI)
+    t0 = c.functions.token0().call(); t1 = c.functions.token1().call()
+    def dec(addr):
+        if addr not in decimals_cache:
+            decimals_cache[addr] = w3.eth.contract(address=addr, abi=ERC20).functions.decimals().call()
+        return decimals_cache[addr]
+    d0, d1 = dec(t0), dec(t1)
+    s0_sym, s1_sym = str(row["t0"]).upper(), str(row["t1"]).upper()
+    stable = 0 if s0_sym in STABLES else (1 if s1_sym in STABLES else None)
+
+    bpd = CHAIN[row["chain"]][1]
+    latest = w3.eth.block_number
+    start = latest - WINDOW_DAYS * bpd
+    blocks = list(range(start, latest + 1, bpd))
+    rows = []
+    for blk in blocks:
+        try:
+            s = c.functions.slot0().call(block_identifier=blk)
+            L = c.functions.liquidity().call(block_identifier=blk)
+            ts = w3.eth.get_block(blk)["timestamp"]
+            price_raw = (s[0] / 2**96) ** 2                     # token1_raw/token0_raw
+            ratio = price_raw * 10 ** (d0 - d1)                 # token1 per token0 (human)
+            if stable == 0:   price_usd = 1.0 / ratio
+            elif stable == 1: price_usd = ratio
+            else:             price_usd = ratio                 # crypto/crypto: ratio, not USD
+            rows.append({"pool": row["pool"], "chain": row["chain"], "pair": row["pair"],
+                         "fee": row["fee"], "block": blk, "ts": ts, "tick": s[1],
+                         "price_usd": price_usd, "sraw": s[0] / 2**96, "active_liquidity": L,
+                         "dec0": d0, "dec1": d1, "stable_idx": -1 if stable is None else stable,
+                         "is_usd": stable is not None})
+        except Exception as e:
+            pass
+        time.sleep(0.02)
+    return rows
 
 def main():
-    if not KEY and not os.environ.get("ALCHEMY_URL"):
-        log("FATAL: ALCHEMY_API_KEY secret is empty. Add it under repo Settings -> Secrets -> Actions.")
-        _flush(); sys.exit(1)
-
-    # diagnostic: raw eth_chainId, log HTTP status + body (key redacted) so we see 401/403/DNS
-    import urllib.request, urllib.error
-    safe_url = URL.replace(KEY, "***") if KEY and KEY in URL else URL
-    log(f"RPC url form: {safe_url}")
-    try:
-        req = urllib.request.Request(URL, method="POST",
-            data=json.dumps({"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}).encode(),
-            headers={"content-type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            body = r.read().decode()[:200]
-            log(f"eth_chainId HTTP {r.status}: {body}")
-    except urllib.error.HTTPError as e:
-        log(f"FATAL: RPC HTTP {e.code}: {e.read().decode()[:200]} "
-            f"(check the ALCHEMY_API_KEY secret value/app network)"); _flush(); sys.exit(1)
-    except Exception as e:
-        log(f"FATAL: RPC request failed: {e}"); _flush(); sys.exit(1)
-
-    w3 = Web3(Web3.HTTPProvider(URL, request_kwargs={"timeout": 60}))
-    if not w3.is_connected():
-        log("FATAL: web3 not connected despite chainId OK - unexpected."); _flush(); sys.exit(1)
-
-    pool = w3.eth.contract(address=Web3.to_checksum_address(POOL), abi=POOL_ABI)
-    spacing = pool.functions.tickSpacing().call()
-    fee = pool.functions.fee().call() / 1e6
-    dec0, dec1 = 6, 18   # USDC, WETH for this pool
-    latest = w3.eth.block_number
-    log(f"pool={POOL} fee={fee} tickSpacing={spacing} latest_block={latest}")
-
-    # ---- daily snapshot blocks over the window ----
-    start = latest - WINDOW_DAYS * BLOCKS_PER_DAY
-    snap_blocks = list(range(start, latest + 1, BLOCKS_PER_DAY))
-
-    def price_from_sqrt(sqrtP):
-        # token1 (WETH) per token0 (USDC) then invert & scale to USD per ETH
-        p01 = (sqrtP / 2**96) ** 2                      # token1/token0 in raw units
-        p_usdc_per_weth = (1 / p01) * (10 ** (dec1 - dec0))
-        return p_usdc_per_weth
-
-    rows = []
-    for i, blk in enumerate(snap_blocks):
+    if not KEY:
+        log("FATAL: ALCHEMY_API_KEY empty"); flush(); sys.exit(1)
+    pools = pd.read_csv("data/uniswap_pools.csv")
+    pools = pools[pools["chain"].isin(CHAIN)]                   # EVM chains Alchemy has
+    all_rows = []
+    for chain in pools["chain"].unique():
         try:
-            s0 = pool.functions.slot0().call(block_identifier=blk)
-            L = pool.functions.liquidity().call(block_identifier=blk)
-            ts = w3.eth.get_block(blk)["timestamp"]
-            rows.append({"block": blk, "ts": ts, "tick": s0[1],
-                         "price": price_from_sqrt(s0[0]), "active_liquidity": L})
-            if i % 20 == 0:
-                log(f"  snapshot {i}/{len(snap_blocks)} blk={blk} price={rows[-1]['price']:.1f} L={L}")
+            w3 = w3_for(chain)
+            if not w3.is_connected():
+                log(f"chain {chain}: NOT connected (is it enabled on the Alchemy app?) - skipping"); continue
+            dc = {}
+            sub = pools[pools["chain"] == chain]
+            log(f"=== chain {chain}: {len(sub)} pools, latest block {w3.eth.block_number} ===")
+            for _, row in sub.iterrows():
+                try:
+                    r = fetch_pool(w3, row, dc)
+                    all_rows += r
+                    log(f"  {row['pair']} {row['pool'][:10]} fee={row['fee']}: {len(r)} snapshots")
+                except Exception as e:
+                    log(f"  {row['pair']} {row['pool'][:10]}: FAILED {e}")
         except Exception as e:
-            log(f"  snapshot blk={blk} failed: {e}")
-        time.sleep(0.03)
+            log(f"chain {chain}: FAILED {e}")
 
-    ts_df = pd.DataFrame(rows).sort_values("block").reset_index(drop=True)
-    # fees come from the existing data/uniswap_pooldays.parquet (same pool) - joined in pilots_real.py.
-    # The on-chain-only quantity we need is active_liquidity(t) + price(t), captured above.
-    ts_df.to_parquet("data/onchain_timeseries.parquet", index=False)
-    log(f"[ok] timeseries rows={len(ts_df)} (active liquidity + price) -> data/onchain_timeseries.parquet")
+    df = pd.DataFrame(all_rows)
+    df.to_parquet("data/onchain_timeseries.parquet", index=False)
+    log(f"[ok] {len(df)} rows across {df['pool'].nunique() if len(df) else 0} pools -> onchain_timeseries.parquet")
 
-    # ---- latest liquidity-by-tick distribution (Pilot 3) ----
+    # flagship tick distribution for Pilot 3
     try:
-        s0 = pool.functions.slot0().call()
-        cur = s0[1]
-        comp = cur // spacing
-        band_words = 40  # ~ +/- 10k ticks around price at spacing 10
-        word_lo = (comp >> 8) - band_words
-        word_hi = (comp >> 8) + band_words
+        w3 = w3_for("ethereum")
+        c = w3.eth.contract(address=Web3.to_checksum_address(FLAGSHIP), abi=POOL_ABI)
+        spacing = c.functions.tickSpacing().call()
+        comp = c.functions.slot0().call()[1] // spacing
         net = {}
-        for wp in range(word_lo, word_hi + 1):
-            bm = pool.functions.tickBitmap(wp).call()
-            if bm == 0:
-                continue
+        for wp in range((comp >> 8) - 40, (comp >> 8) + 41):
+            bm = c.functions.tickBitmap(wp).call()
+            if bm == 0: continue
             for bit in range(256):
                 if (bm >> bit) & 1:
                     t = ((wp * 256) + bit) * spacing
-                    lg = pool.functions.ticks(t).call()[1]  # liquidityNet
-                    net[t] = lg
+                    net[t] = c.functions.ticks(t).call()[1]
             time.sleep(0.02)
-        # reconstruct active liquidity at each initialized tick (cumulative net)
-        ticks_sorted = sorted(net)
-        Lrun = pool.functions.liquidity().call()
-        # walk down/up from current price to assign absolute liquidity per tick band
-        dist = []
-        for t in ticks_sorted:
-            dist.append({"tick": t, "liquidity_net": net[t]})
-        dd = pd.DataFrame(dist)
-        dd.to_parquet("data/onchain_tickdist.parquet", index=False)
-        log(f"[ok] tick distribution: {len(dd)} initialized ticks -> data/onchain_tickdist.parquet")
+        pd.DataFrame([{"tick": t, "liquidity_net": n} for t, n in sorted(net.items())]) \
+            .to_parquet("data/onchain_tickdist.parquet", index=False)
+        log(f"[ok] flagship tick distribution: {len(net)} ticks")
     except Exception as e:
-        log(f"tick distribution scan failed (Pilots 1&2 still have their data): {e}")
-
-    _flush()
-
-def _flush():
-    with open("data/onchain_log.txt", "w") as f:
-        f.write("\n".join(log_lines))
+        log(f"tick distribution failed: {e}")
+    flush()
 
 if __name__ == "__main__":
     main()
-
-# re-run: ETH mainnet enabled on Alchemy app (2026-12-02)

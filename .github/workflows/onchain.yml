@@ -17,15 +17,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - run: pip install web3 pandas pyarrow
+      - run: pip install web3 pandas pyarrow tabulate
       - run: python scripts/fetch_onchain.py
         env:
           ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
           WINDOW_DAYS: ${{ github.event.inputs.window_days || '180' }}
+      - name: Run pilots on the fetched data
+        if: always()
+        run: python benchmark/pilots_real.py 2>&1 | tee data/pilots_stdout.txt || true
       - if: always()
         run: |
           git config user.name "data-bot"
           git config user.email "data-bot@users.noreply.github.com"
-          git add data/onchain_* || true
-          git commit -m "On-chain liquidity/fee data" || exit 0
+          git add data/onchain_* data/pilots_stdout.txt results/benchmark/ || true
+          git commit -m "On-chain liquidity/fee data + pilot results" || exit 0
           for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 10; done
