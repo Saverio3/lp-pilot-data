@@ -1,1 +1,2 @@
-FATAL: cannot connect to Alchemy.
+RPC url form: https://eth-mainnet.g.alchemy.com/v2/***
+FATAL: RPC HTTP 403: {"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"ETH_MAINNET is not enabled for this app. Visit this page to enable the network: https://dashboard.alchemy.com/apps/d22cp7ea5lxzoy0d/networks"} (check the ALCHEMY_API_KEY secret value/app network)
