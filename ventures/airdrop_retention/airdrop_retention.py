@@ -40,34 +40,43 @@ def flush(): (OUT / "log.txt").write_text("\n".join(log))
 def rpc(method, params):
     import requests
     r = requests.post(URL, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, timeout=60)
-    r.raise_for_status(); j = r.json()
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+    j = r.json()
     if "error" in j: raise RuntimeError(j["error"])
     return j["result"]
 
 def hexb(n): return hex(n)
 
 def discover_recipients():
-    """Scan UNI Transfers after launch; distributor = top sender by unique recipients."""
+    """UNI erc20 transfers after launch via getAssetTransfers; distributor = top sender
+    by unique recipients. Recipients = its `to` set."""
     from collections import defaultdict
     sender_recips = defaultdict(set)
-    b = DROP_BLOCK
-    for i in range(SCAN_BLOCKS):
+    pageKey, pages = None, 0
+    while pages < 8 and sum(len(v) for v in sender_recips.values()) < 4000:
+        base = {"fromBlock": hexb(DROP_BLOCK), "toBlock": hexb(DROP_BLOCK + 300000),
+                "contractAddresses": [UNI], "category": ["erc20"],
+                "order": "asc", "maxCount": "0x3e8", "excludeZeroValue": False}
+        if pageKey:
+            base["pageKey"] = pageKey
         try:
-            logs = rpc("eth_getLogs", [{"address": UNI, "topics": [TRANSFER],
-                                        "fromBlock": hexb(b), "toBlock": hexb(b + CHUNK - 1)}])
-            for lg in logs:
-                frm = "0x" + lg["topics"][1][-40:]
-                to = "0x" + lg["topics"][2][-40:]
-                sender_recips[frm].add(to)
-            L(f"  scan {b}-{b+CHUNK-1}: {len(logs)} transfers")
+            res = rpc("alchemy_getAssetTransfers", [base])
         except Exception as e:
-            L(f"  getLogs {b} failed: {e}")
-        b += CHUNK
+            L(f"  getAssetTransfers page {pages} failed: {e}"); break
+        for t in res.get("transfers", []):
+            frm = (t.get("from") or "").lower(); to = (t.get("to") or "").lower()
+            if frm and to:
+                sender_recips[frm].add(to)
+        L(f"  page {pages}: cumulative unique recipients {sum(len(v) for v in sender_recips.values())}")
+        pageKey = res.get("pageKey"); pages += 1
+        if not pageKey:
+            break
     if not sender_recips:
         return None, []
     distributor = max(sender_recips, key=lambda k: len(sender_recips[k]))
     recips = list(sender_recips[distributor])
-    L(f"distributor = {distributor} with {len(recips)} unique recipients (from scanned window)")
+    L(f"distributor = {distributor} with {len(recips)} unique recipients")
     return distributor, recips
 
 def transfers(addr, from_block, to_block, direction="from"):
