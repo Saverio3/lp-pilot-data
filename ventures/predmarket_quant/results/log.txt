@@ -1,0 +1,4 @@
+fetched 100 resolved markets
+sample market keys: id, question, conditionId, slug, resolutionSource, endDate, startDate, image, icon, description, outcomes, outcomePrices, volume, active, closed, createdAt, updatedAt, closedTime, new, featured, submitted_by, archived, resolvedBy, restricted, groupItemTitle
+usable markets with a pre-resolution price: 0
+too few usable markets - likely an API shape change; see sample keys above.
