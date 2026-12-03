@@ -1,0 +1,22 @@
+  dir ca: 998 contracts (running total 998)
+sampled 120 contracts to scan
+  [0/120] compiled_ok=0 with_high=0 high_value=0
+  [10/120] compiled_ok=2 with_high=0 high_value=0
+  [20/120] compiled_ok=6 with_high=3 high_value=3
+  [30/120] compiled_ok=10 with_high=5 high_value=5
+  [40/120] compiled_ok=15 with_high=8 high_value=8
+  [50/120] compiled_ok=19 with_high=8 high_value=10
+  [60/120] compiled_ok=23 with_high=10 high_value=12
+  [70/120] compiled_ok=26 with_high=12 high_value=14
+  [80/120] compiled_ok=30 with_high=14 high_value=17
+  [90/120] compiled_ok=33 with_high=17 high_value=20
+  [100/120] compiled_ok=36 with_high=19 high_value=22
+  [110/120] compiled_ok=40 with_high=22 high_value=25
+
+==== BASE-RATE RESULT ====
+sampled: 120 | compiled & analysed: 42
+contracts with >=1 HIGH-severity finding: 23 (55% of analysed)
+contracts with a HIGH-VALUE class (reentrancy, arbitrary-send, suicidal, etc.): 25 (60%)
+time: 2.0 min for 120 contracts  (~1.0s each)
+top detectors: reentrancy-eth=27, unused-return=24, divide-before-multiply=19, reentrancy-no-eth=10, arbitrary-send-eth=8, uninitialized-local=6, uninitialized-state=5, incorrect-equality=5, controlled-array-length=4, erc20-interface=3
+VERDICT: STRONG signal - serious candidates are common; worth building
