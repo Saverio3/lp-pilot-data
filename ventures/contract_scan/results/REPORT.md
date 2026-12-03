@@ -1,10 +1,11 @@
-# Contract-scan base-rate pilot
+# Contract-scan base-rate pilot (value-filtered)
 
-- analysed: 42/120
-- with HIGH finding: 23 (55%)
-- with high-value class: 25 (60%)
-- speed: ~1.0s per contract
+- analysed: 90/200
+- flagged (any finding): 57
+- high-value-class: 46
+- high-value-class AND holds value (>0.01 ETH or tokens): **25**
+- money-relevant hit rate: **27.8%** of analysed contracts
 
-**STRONG signal - serious candidates are common; worth building**
+**WORTH BUILDING - serious bugs in contracts that hold money are common enough**
 
-Top detectors: reentrancy-eth (27), unused-return (24), divide-before-multiply (19), reentrancy-no-eth (10), arbitrary-send-eth (8), uninitialized-local (6), uninitialized-state (5), incorrect-equality (5), controlled-array-length (4), erc20-interface (3)
+See contracts_summary.csv (sorted by value).

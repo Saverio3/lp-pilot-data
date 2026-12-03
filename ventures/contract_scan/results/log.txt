@@ -1,22 +1,47 @@
-  dir ca: 998 contracts (running total 998)
-sampled 120 contracts to scan
-  [0/120] compiled_ok=0 with_high=0 high_value=0
-  [10/120] compiled_ok=2 with_high=0 high_value=0
-  [20/120] compiled_ok=6 with_high=3 high_value=3
-  [30/120] compiled_ok=10 with_high=5 high_value=5
-  [40/120] compiled_ok=15 with_high=8 high_value=8
-  [50/120] compiled_ok=19 with_high=8 high_value=10
-  [60/120] compiled_ok=23 with_high=10 high_value=12
-  [70/120] compiled_ok=26 with_high=12 high_value=14
-  [80/120] compiled_ok=30 with_high=14 high_value=17
-  [90/120] compiled_ok=33 with_high=17 high_value=20
-  [100/120] compiled_ok=36 with_high=19 high_value=22
-  [110/120] compiled_ok=40 with_high=22 high_value=25
+  dir 1c: 1000 contracts (running total 1000)
+sampled 200 contracts to scan
+  [0/200] compiled_ok=0 flagged=0
+  [10/200] compiled_ok=5 flagged=1
+  [20/200] compiled_ok=11 flagged=6
+  [30/200] compiled_ok=17 flagged=11
+  [40/200] compiled_ok=23 flagged=16
+  [50/200] compiled_ok=26 flagged=17
+  [60/200] compiled_ok=27 flagged=17
+  [70/200] compiled_ok=34 flagged=19
+  [80/200] compiled_ok=36 flagged=21
+  [90/200] compiled_ok=41 flagged=24
+  [100/200] compiled_ok=46 flagged=27
+  [110/200] compiled_ok=52 flagged=32
+  [120/200] compiled_ok=56 flagged=35
+  [130/200] compiled_ok=62 flagged=39
+  [140/200] compiled_ok=64 flagged=41
+  [150/200] compiled_ok=69 flagged=44
+  [160/200] compiled_ok=72 flagged=46
+  [170/200] compiled_ok=76 flagged=48
+  [180/200] compiled_ok=81 flagged=51
+  [190/200] compiled_ok=86 flagged=55
+
+fetching on-chain value for 57 flagged contracts...
 
 ==== BASE-RATE RESULT ====
-sampled: 120 | compiled & analysed: 42
-contracts with >=1 HIGH-severity finding: 23 (55% of analysed)
-contracts with a HIGH-VALUE class (reentrancy, arbitrary-send, suicidal, etc.): 25 (60%)
-time: 2.0 min for 120 contracts  (~1.0s each)
-top detectors: reentrancy-eth=27, unused-return=24, divide-before-multiply=19, reentrancy-no-eth=10, arbitrary-send-eth=8, uninitialized-local=6, uninitialized-state=5, incorrect-equality=5, controlled-array-length=4, erc20-interface=3
-VERDICT: STRONG signal - serious candidates are common; worth building
+sampled 200 | compiled & analysed 90 | flagged 57
+high-value-class contracts: 46 (51% of analysed)
+...of those that ACTUALLY HOLD VALUE (>0.01 ETH or tokens): 25 (54% of high-value-class)
+MONEY-RELEVANT HIT RATE: 25/90 analysed = 27.8% of contracts had a serious issue AND held value
+time: 3.7 min
+top detectors: divide-before-multiply=77, unused-return=58, write-after-write=46, reentrancy-eth=44, reentrancy-no-eth=16, unchecked-transfer=14, arbitrary-send-eth=12, uninitialized-local=11
+
+top flagged contracts BY VALUE:
+  1c6178AE715c GojoSatoru           7.5251 ETH, 10 tokens | arbitrary-send-eth,reentrancy-eth
+  1c02ce498dc6 EscrowMyEther        1.0099 ETH, 8 tokens | 
+  1cad38b87e50 Hoodles              0.019 ETH, 0 tokens | reentrancy-no-eth
+  1ca5694e2baa Abodes               0.01 ETH, 0 tokens | 
+  1c4853ec0d55 GWOKToken            0.0 ETH, 10 tokens | reentrancy-eth
+  1ca1decac405 OEN                  0.0 ETH, 3 tokens | 
+  1C81c7549099 SaitamaBack          0.0 ETH, 2 tokens | reentrancy-eth,reentrancy-no-eth,unchecked-transfer
+  1cadad44735a RETURNTOSPACE        0.0 ETH, 2 tokens | arbitrary-send-eth,reentrancy-eth
+  1c2eFc27f7E8 FraxLiquidityBridger 0.0 ETH, 2 tokens | 
+  1c109b639b35 WillSlaps            0.0 ETH, 2 tokens | reentrancy-eth,reentrancy-no-eth,tx-origin
+  1c97ac0ed073 Floki                0.0 ETH, 1 tokens | reentrancy-eth
+  1c8f91d0c0e5 Cure                 0.0 ETH, 1 tokens | reentrancy-eth
+VERDICT: WORTH BUILDING - serious bugs in contracts that hold money are common enough
