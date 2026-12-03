@@ -30,6 +30,34 @@ log = []
 def L(m): print(m, flush=True); log.append(str(m))
 def flush(): (OUT / "log.txt").write_text("\n".join(log))
 
+ALCHEMY = os.environ.get("ALCHEMY_API_KEY", "").strip()
+ALCHEMY_URL = ALCHEMY if ALCHEMY.startswith("http") else f"https://eth-mainnet.g.alchemy.com/v2/{ALCHEMY}"
+def rpc(method, params):
+    req = urllib.request.Request(ALCHEMY_URL, method="POST",
+        data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
+        headers={"content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        return json.loads(r.read().decode()).get("result")
+
+def contract_value(addr):
+    """Return (eth_balance, nonzero_token_count) for a contract. Best-effort."""
+    a = addr if addr.lower().startswith("0x") else "0x" + addr
+    eth, tokens = 0.0, 0
+    if not ALCHEMY:
+        return eth, tokens
+    try:
+        b = rpc("eth_getBalance", [a, "latest"])
+        eth = int(b, 16) / 1e18 if b else 0.0
+    except Exception:
+        pass
+    try:
+        tb = rpc("alchemy_getTokenBalances", [a])
+        tokens = sum(1 for t in (tb or {}).get("tokenBalances", [])
+                     if t.get("tokenBalance") and int(t["tokenBalance"], 16) > 0)
+    except Exception:
+        pass
+    return eth, tokens
+
 def gh(url):
     req = urllib.request.Request(url, headers={"User-Agent": "scan", "Accept": "application/vnd.github+json"})
     tok = os.environ.get("GITHUB_TOKEN")
@@ -116,7 +144,8 @@ def main():
     t0 = time.time()
     paths = list_sol_files()
     L(f"sampled {len(paths)} contracts to scan")
-    rows, ok, with_high, with_hv = [], 0, 0, 0
+    contracts = {}   # addr -> {name, findings:[...]}
+    ok = 0
     for i, p in enumerate(paths):
         try:
             src = fetch(p)
@@ -125,43 +154,80 @@ def main():
             r = {"addr": Path(p).name, "status": f"err:{e}"}
         if r["status"] == "ok":
             ok += 1
-            highs = [f for f in r["findings"] if f["impact"] == "High"]
-            hv = [f for f in r["findings"] if f["high_value"]]
-            if highs: with_high += 1
-            if hv: with_hv += 1
-            for f in r["findings"]:
-                rows.append({"address": r["addr"], "name": r.get("name", ""),
-                             "detector": f["detector"], "impact": f["impact"],
-                             "confidence": f["confidence"]})
+            if r["findings"]:
+                contracts[r["addr"]] = {"name": r.get("name", ""), "findings": r["findings"]}
         if i % 10 == 0:
-            L(f"  [{i}/{len(paths)}] compiled_ok={ok} with_high={with_high} high_value={with_hv}")
+            L(f"  [{i}/{len(paths)}] compiled_ok={ok} flagged={len(contracts)}")
         time.sleep(0.05)
 
+    # enrich flagged contracts with on-chain value
+    L(f"\nfetching on-chain value for {len(contracts)} flagged contracts...")
+    for addr, c in contracts.items():
+        eth, toks = contract_value(addr)
+        c["eth"] = eth; c["tokens"] = toks
+        time.sleep(0.03)
+
+    # write per-finding rows (with value) and a per-contract summary sorted by value
+    rows = []
+    for addr, c in contracts.items():
+        for f in c["findings"]:
+            rows.append({"address": addr, "name": c["name"], "detector": f["detector"],
+                         "impact": f["impact"], "confidence": f["confidence"],
+                         "eth_balance": round(c["eth"], 4), "token_count": c["tokens"]})
+    rows.sort(key=lambda r: r["eth_balance"], reverse=True)
     with open(OUT / "findings.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["address", "name", "detector", "impact", "confidence"])
+        w = csv.DictWriter(fh, fieldnames=["address", "name", "detector", "impact",
+                                           "confidence", "eth_balance", "token_count"])
         w.writeheader(); w.writerows(rows)
 
+    summary = []
+    for addr, c in contracts.items():
+        highs = [f for f in c["findings"] if f["impact"] == "High"]
+        hv = [f for f in c["findings"] if f["high_value"]]
+        summary.append({"address": addr, "name": c["name"], "eth_balance": round(c["eth"], 4),
+                        "token_count": c["tokens"], "n_high": len(highs), "n_high_value": len(hv),
+                        "classes": ",".join(sorted({f["detector"] for f in hv}))})
+    summary.sort(key=lambda s: (s["eth_balance"], s["token_count"]), reverse=True)
+    with open(OUT / "contracts_summary.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["address", "name", "eth_balance", "token_count",
+                                           "n_high", "n_high_value", "classes"])
+        w.writeheader(); w.writerows(summary)
+
+    # money-relevant base rate
+    flagged = len(contracts)
+    hv_contracts = [c for c in contracts.values() if any(f["high_value"] for f in c["findings"])]
+    has_value = [c for c in hv_contracts if c["eth"] > 0.01 or c["tokens"] > 0]
     mins = (time.time() - t0) / 60
-    rate_high = 100 * with_high / ok if ok else 0
-    rate_hv = 100 * with_hv / ok if ok else 0
     L("\n==== BASE-RATE RESULT ====")
-    L(f"sampled: {len(paths)} | compiled & analysed: {ok}")
-    L(f"contracts with >=1 HIGH-severity finding: {with_high} ({rate_high:.0f}% of analysed)")
-    L(f"contracts with a HIGH-VALUE class (reentrancy, arbitrary-send, suicidal, etc.): {with_hv} ({rate_hv:.0f}%)")
-    L(f"time: {mins:.1f} min for {len(paths)} contracts  (~{mins*60/max(len(paths),1):.1f}s each)")
-    # top detectors
-    top = Counter(r["detector"] for r in rows).most_common(10)
+    L(f"sampled {len(paths)} | compiled & analysed {ok} | flagged {flagged}")
+    L(f"high-value-class contracts: {len(hv_contracts)} ({100*len(hv_contracts)/ok:.0f}% of analysed)")
+    L(f"...of those that ACTUALLY HOLD VALUE (>0.01 ETH or tokens): {len(has_value)} "
+      f"({100*len(has_value)/max(len(hv_contracts),1):.0f}% of high-value-class)")
+    L(f"MONEY-RELEVANT HIT RATE: {len(has_value)}/{ok} analysed = "
+      f"{100*len(has_value)/max(ok,1):.1f}% of contracts had a serious issue AND held value")
+    L(f"time: {mins:.1f} min")
+    top = Counter(r["detector"] for r in rows).most_common(8)
     L("top detectors: " + ", ".join(f"{k}={v}" for k, v in top))
-    verdict = ("STRONG signal - serious candidates are common; worth building" if rate_hv >= 10 else
-               "MODERATE - some signal, needs triage to be useful" if rate_hv >= 3 else
-               "WEAK - too rare at this quality to be a business as-is")
+    L("\ntop flagged contracts BY VALUE:")
+    for s in summary[:12]:
+        if s["eth_balance"] > 0 or s["token_count"] > 0:
+            L(f"  {s['address'][:12]} {s['name'][:20]:20} {s['eth_balance']} ETH, "
+              f"{s['token_count']} tokens | {s['classes']}")
+
+    money_rate = 100 * len(has_value) / max(ok, 1)
+    verdict = ("WORTH BUILDING - serious bugs in contracts that hold money are common enough"
+               if money_rate >= 5 else
+               "THIN - serious bugs exist but rarely in contracts anyone funds; triage/targeting is everything"
+               if money_rate >= 1 else
+               "TOO RARE - at this corpus, almost nothing serious AND funded; need better targeting")
     L(f"VERDICT: {verdict}")
     (OUT / "REPORT.md").write_text(
-        f"# Contract-scan base-rate pilot\n\n- analysed: {ok}/{len(paths)}\n"
-        f"- with HIGH finding: {with_high} ({rate_high:.0f}%)\n"
-        f"- with high-value class: {with_hv} ({rate_hv:.0f}%)\n"
-        f"- speed: ~{mins*60/max(len(paths),1):.1f}s per contract\n\n**{verdict}**\n\n"
-        f"Top detectors: " + ", ".join(f"{k} ({v})" for k, v in top) + "\n")
+        f"# Contract-scan base-rate pilot (value-filtered)\n\n"
+        f"- analysed: {ok}/{len(paths)}\n- flagged (any finding): {flagged}\n"
+        f"- high-value-class: {len(hv_contracts)}\n"
+        f"- high-value-class AND holds value (>0.01 ETH or tokens): **{len(has_value)}**\n"
+        f"- money-relevant hit rate: **{money_rate:.1f}%** of analysed contracts\n\n"
+        f"**{verdict}**\n\nSee contracts_summary.csv (sorted by value).\n")
     flush()
 
 if __name__ == "__main__":
