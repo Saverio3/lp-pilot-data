@@ -1,7 +1,7 @@
 sample market keys: enable_order_book, active, closed, archived, accepting_orders, accepting_order_timestamp, minimum_order_size, minimum_tick_size, condition_id, question_id, question, description, market_slug, end_date_iso, game_start_time, seconds_delay, fpmm, maker_base_fee, taker_base_fee, notifications_enabled, neg_risk, neg_risk_market_id, neg_risk_request_id, icon, image, rewards, is_50_50_outcome, tokens, tags, version
 sample token keys: token_id, outcome, price, winner
 fetched 2500 closed markets
-usable resolved markets with a pre-resolution price: 1930
+usable resolved markets with a pre-resolution price: 1929
 
 === CALIBRATION ===
  bucket     pred   actual    n
@@ -10,7 +10,7 @@ usable resolved markets with a pre-resolution price: 1930
       2 0.237632 0.157895   19
       3 0.354917 0.222222   18
       4 0.451154 0.307692   52
-      5 0.501113 0.489583 1536
+      5 0.501114 0.489902 1535
       6 0.635536 0.535714   28
       7 0.747447 0.617021   47
       8 0.846875 0.833333   24
