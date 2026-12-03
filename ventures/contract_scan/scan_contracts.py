@@ -32,6 +32,21 @@ def flush(): (OUT / "log.txt").write_text("\n".join(log))
 
 ALCHEMY = os.environ.get("ALCHEMY_API_KEY", "").strip()
 ALCHEMY_URL = ALCHEMY if ALCHEMY.startswith("http") else f"https://eth-mainnet.g.alchemy.com/v2/{ALCHEMY}"
+
+# CRITICAL = "anyone can take the money or take control" - the genuinely serious subset.
+CRITICAL = {"suicidal", "arbitrary-send-eth", "arbitrary-send-erc20",
+            "controlled-delegatecall", "unprotected-upgrade"}
+
+# Only value REAL money - major tokens, not spam airdrops.
+MAJORS = {
+    "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": ("USDC", 6, "usd"),
+    "0xdac17f958d2ee523a2206206994597c13d831ec7": ("USDT", 6, "usd"),
+    "0x6b175474e89094c44da98b954eedeac495271d0f": ("DAI", 18, "usd"),
+    "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": ("WETH", 18, "eth"),
+    "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599": ("WBTC", 8, "btc"),
+}
+PRICES = {"eth": 3000.0, "btc": 90000.0, "usd": 1.0}
+
 def rpc(method, params):
     req = urllib.request.Request(ALCHEMY_URL, method="POST",
         data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
@@ -39,24 +54,46 @@ def rpc(method, params):
     with urllib.request.urlopen(req, timeout=40) as r:
         return json.loads(r.read().decode()).get("result")
 
+def fetch_prices():
+    try:
+        req = urllib.request.Request(
+            "https://api.coingecko.com/api/v3/simple/price?ids=ethereum,bitcoin&vs_currencies=usd",
+            headers={"User-Agent": "scan"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            d = json.loads(r.read().decode())
+        PRICES["eth"] = float(d["ethereum"]["usd"]); PRICES["btc"] = float(d["bitcoin"]["usd"])
+        L(f"prices: ETH=${PRICES['eth']:.0f} BTC=${PRICES['btc']:.0f}")
+    except Exception as e:
+        L(f"price fetch failed, using fallbacks: {e}")
+
 def contract_value(addr):
-    """Return (eth_balance, nonzero_token_count) for a contract. Best-effort."""
+    """Return (eth_balance, real_value_usd). real_value_usd = ETH + major tokens only (no spam)."""
     a = addr if addr.lower().startswith("0x") else "0x" + addr
-    eth, tokens = 0.0, 0
+    eth, tok_usd = 0.0, 0.0
     if not ALCHEMY:
-        return eth, tokens
+        return eth, 0.0
     try:
         b = rpc("eth_getBalance", [a, "latest"])
         eth = int(b, 16) / 1e18 if b else 0.0
     except Exception:
         pass
     try:
-        tb = rpc("alchemy_getTokenBalances", [a])
-        tokens = sum(1 for t in (tb or {}).get("tokenBalances", [])
-                     if t.get("tokenBalance") and int(t["tokenBalance"], 16) > 0)
+        tb = rpc("alchemy_getTokenBalances", [a, list(MAJORS.keys())])
+        for t in (tb or {}).get("tokenBalances", []):
+            ca = (t.get("contractAddress") or "").lower()
+            raw = t.get("tokenBalance")
+            if not raw or ca not in MAJORS:
+                continue
+            try:
+                val = int(raw, 16)
+            except Exception:
+                continue
+            sym, dec, px = MAJORS[ca]
+            if val > 0:
+                tok_usd += (val / (10 ** dec)) * PRICES[px]
     except Exception:
         pass
-    return eth, tokens
+    return eth, eth * PRICES["eth"] + tok_usd
 
 def gh(url):
     req = urllib.request.Request(url, headers={"User-Agent": "scan", "Accept": "application/vnd.github+json"})
@@ -136,12 +173,15 @@ def slither_one(path, src):
     for d in data.get("results", {}).get("detectors", []):
         if d.get("impact") in ("High", "Medium"):
             findings.append({"detector": d.get("check"), "impact": d.get("impact"),
-                             "confidence": d.get("confidence"), "high_value": d.get("check") in HIGH_VALUE})
+                             "confidence": d.get("confidence"),
+                             "high_value": d.get("check") in HIGH_VALUE,
+                             "critical": d.get("check") in CRITICAL})
     return {"addr": addr, "status": "ok", "findings": findings,
             "name": Path(path).stem.split("_", 1)[-1]}
 
 def main():
     t0 = time.time()
+    fetch_prices()
     paths = list_sol_files()
     L(f"sampled {len(paths)} contracts to scan")
     contracts = {}   # addr -> {name, findings:[...]}
@@ -160,74 +200,69 @@ def main():
             L(f"  [{i}/{len(paths)}] compiled_ok={ok} flagged={len(contracts)}")
         time.sleep(0.05)
 
-    # enrich flagged contracts with on-chain value
-    L(f"\nfetching on-chain value for {len(contracts)} flagged contracts...")
+    # value flagged contracts in REAL USD (ETH + major tokens only, no spam)
+    L(f"\nvaluing {len(contracts)} flagged contracts in real USD...")
     for addr, c in contracts.items():
-        eth, toks = contract_value(addr)
-        c["eth"] = eth; c["tokens"] = toks
+        eth, usd = contract_value(addr)
+        c["eth"], c["usd"] = eth, usd
         time.sleep(0.03)
 
-    # write per-finding rows (with value) and a per-contract summary sorted by value
     rows = []
     for addr, c in contracts.items():
         for f in c["findings"]:
             rows.append({"address": addr, "name": c["name"], "detector": f["detector"],
                          "impact": f["impact"], "confidence": f["confidence"],
-                         "eth_balance": round(c["eth"], 4), "token_count": c["tokens"]})
-    rows.sort(key=lambda r: r["eth_balance"], reverse=True)
+                         "critical": f["critical"], "value_usd": round(c["usd"], 2),
+                         "eth_balance": round(c["eth"], 4)})
+    rows.sort(key=lambda r: r["value_usd"], reverse=True)
     with open(OUT / "findings.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=["address", "name", "detector", "impact",
-                                           "confidence", "eth_balance", "token_count"])
+                                           "confidence", "critical", "value_usd", "eth_balance"])
         w.writeheader(); w.writerows(rows)
 
     summary = []
     for addr, c in contracts.items():
-        highs = [f for f in c["findings"] if f["impact"] == "High"]
-        hv = [f for f in c["findings"] if f["high_value"]]
-        summary.append({"address": addr, "name": c["name"], "eth_balance": round(c["eth"], 4),
-                        "token_count": c["tokens"], "n_high": len(highs), "n_high_value": len(hv),
-                        "classes": ",".join(sorted({f["detector"] for f in hv}))})
-    summary.sort(key=lambda s: (s["eth_balance"], s["token_count"]), reverse=True)
+        crit = [f for f in c["findings"] if f["critical"]]
+        summary.append({"address": addr, "name": c["name"], "value_usd": round(c["usd"], 2),
+                        "eth_balance": round(c["eth"], 4), "n_critical": len(crit),
+                        "critical_classes": ",".join(sorted({f["detector"] for f in crit}))})
+    summary.sort(key=lambda s: s["value_usd"], reverse=True)
     with open(OUT / "contracts_summary.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["address", "name", "eth_balance", "token_count",
-                                           "n_high", "n_high_value", "classes"])
+        w = csv.DictWriter(fh, fieldnames=["address", "name", "value_usd", "eth_balance",
+                                           "n_critical", "critical_classes"])
         w.writeheader(); w.writerows(summary)
 
-    # money-relevant base rate
-    flagged = len(contracts)
-    hv_contracts = [c for c in contracts.values() if any(f["high_value"] for f in c["findings"])]
-    has_value = [c for c in hv_contracts if c["eth"] > 0.01 or c["tokens"] > 0]
+    crit_contracts = [c for c in contracts.values() if any(f["critical"] for f in c["findings"])]
+    def cnt(thr): return sum(1 for c in crit_contracts if c["usd"] > thr)
     mins = (time.time() - t0) / 60
-    L("\n==== BASE-RATE RESULT ====")
-    L(f"sampled {len(paths)} | compiled & analysed {ok} | flagged {flagged}")
-    L(f"high-value-class contracts: {len(hv_contracts)} ({100*len(hv_contracts)/ok:.0f}% of analysed)")
-    L(f"...of those that ACTUALLY HOLD VALUE (>0.01 ETH or tokens): {len(has_value)} "
-      f"({100*len(has_value)/max(len(hv_contracts),1):.0f}% of high-value-class)")
-    L(f"MONEY-RELEVANT HIT RATE: {len(has_value)}/{ok} analysed = "
-      f"{100*len(has_value)/max(ok,1):.1f}% of contracts had a serious issue AND held value")
+    L("\n==== CRITICAL + REAL VALUE RESULT ====")
+    L(f"sampled {len(paths)} | analysed {ok} | flagged(any) {len(contracts)}")
+    L(f"contracts with a CRITICAL bug (anyone withdraw/own/send): {len(crit_contracts)} "
+      f"({100*len(crit_contracts)/max(ok,1):.0f}% of analysed)")
+    L(f"...and real value >$10: {cnt(10)}  |  >$1k: {cnt(1000)}  |  >$10k: {cnt(10000)}")
     L(f"time: {mins:.1f} min")
-    top = Counter(r["detector"] for r in rows).most_common(8)
-    L("top detectors: " + ", ".join(f"{k}={v}" for k, v in top))
-    L("\ntop flagged contracts BY VALUE:")
-    for s in summary[:12]:
-        if s["eth_balance"] > 0 or s["token_count"] > 0:
-            L(f"  {s['address'][:12]} {s['name'][:20]:20} {s['eth_balance']} ETH, "
-              f"{s['token_count']} tokens | {s['classes']}")
-
-    money_rate = 100 * len(has_value) / max(ok, 1)
-    verdict = ("WORTH BUILDING - serious bugs in contracts that hold money are common enough"
-               if money_rate >= 5 else
-               "THIN - serious bugs exist but rarely in contracts anyone funds; triage/targeting is everything"
-               if money_rate >= 1 else
-               "TOO RARE - at this corpus, almost nothing serious AND funded; need better targeting")
+    top = Counter(f["detector"] for c in contracts.values() for f in c["findings"] if f["critical"]).most_common(8)
+    L("critical detectors seen: " + ", ".join(f"{k}={v}" for k, v in top))
+    L("\nCRITICAL-bug contracts, by real value:")
+    shown = 0
+    for s in summary:
+        if s["n_critical"] > 0:
+            L(f"  ${s['value_usd']:>12,.0f}  {s['name'][:22]:22} {s['address'][:12]} | {s['critical_classes']}")
+            shown += 1
+        if shown >= 15:
+            break
+    if shown == 0:
+        L("  (no contract had a critical bug)")
+    big = cnt(10000)
+    verdict = ("REAL TARGETS EXIST - critical bugs in contracts holding >$10k; worth pursuing"
+               if big >= 2 else
+               "MARGINAL - critical bugs are almost never in well-funded contracts; the valuable pond is tiny/picked-over")
     L(f"VERDICT: {verdict}")
     (OUT / "REPORT.md").write_text(
-        f"# Contract-scan base-rate pilot (value-filtered)\n\n"
-        f"- analysed: {ok}/{len(paths)}\n- flagged (any finding): {flagged}\n"
-        f"- high-value-class: {len(hv_contracts)}\n"
-        f"- high-value-class AND holds value (>0.01 ETH or tokens): **{len(has_value)}**\n"
-        f"- money-relevant hit rate: **{money_rate:.1f}%** of analysed contracts\n\n"
-        f"**{verdict}**\n\nSee contracts_summary.csv (sorted by value).\n")
+        f"# Contract scan - critical access-control bugs + real USD value\n\n"
+        f"- analysed: {ok}/{len(paths)}\n- with a CRITICAL bug (anyone withdraw/own/send): {len(crit_contracts)}\n"
+        f"- critical AND real value >$10: {cnt(10)} | >$1k: {cnt(1000)} | >$10k: {cnt(10000)}\n\n"
+        f"**{verdict}**\n\nSee contracts_summary.csv (sorted by real USD value).\n")
     flush()
 
 if __name__ == "__main__":

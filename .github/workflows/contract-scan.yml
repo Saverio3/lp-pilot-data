@@ -20,7 +20,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
-          N_CONTRACTS: ${{ github.event.inputs.n || '200' }}
+          N_CONTRACTS: ${{ github.event.inputs.n || '300' }}
         run: python ventures/contract_scan/scan_contracts.py 2>&1 | tee ventures/contract_scan/results/stdout.txt || true
       - if: always()
         run: |
