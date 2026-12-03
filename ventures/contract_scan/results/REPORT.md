@@ -1,11 +1,9 @@
-# Contract-scan base-rate pilot (value-filtered)
+# Contract scan - critical access-control bugs + real USD value
 
-- analysed: 90/200
-- flagged (any finding): 57
-- high-value-class: 46
-- high-value-class AND holds value (>0.01 ETH or tokens): **25**
-- money-relevant hit rate: **27.8%** of analysed contracts
+- analysed: 139/300
+- with a CRITICAL bug (anyone withdraw/own/send): 26
+- critical AND real value >$10: 2 | >$1k: 1 | >$10k: 0
 
-**WORTH BUILDING - serious bugs in contracts that hold money are common enough**
+**MARGINAL - critical bugs are almost never in well-funded contracts; the valuable pond is tiny/picked-over**
 
-See contracts_summary.csv (sorted by value).
+See contracts_summary.csv (sorted by real USD value).

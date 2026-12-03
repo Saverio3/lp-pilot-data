@@ -1,47 +1,60 @@
-  dir 1c: 1000 contracts (running total 1000)
-sampled 200 contracts to scan
-  [0/200] compiled_ok=0 flagged=0
-  [10/200] compiled_ok=5 flagged=1
-  [20/200] compiled_ok=11 flagged=6
-  [30/200] compiled_ok=17 flagged=11
-  [40/200] compiled_ok=23 flagged=16
-  [50/200] compiled_ok=26 flagged=17
-  [60/200] compiled_ok=27 flagged=17
-  [70/200] compiled_ok=34 flagged=19
-  [80/200] compiled_ok=36 flagged=21
-  [90/200] compiled_ok=41 flagged=24
-  [100/200] compiled_ok=46 flagged=27
-  [110/200] compiled_ok=52 flagged=32
-  [120/200] compiled_ok=56 flagged=35
-  [130/200] compiled_ok=62 flagged=39
-  [140/200] compiled_ok=64 flagged=41
-  [150/200] compiled_ok=69 flagged=44
-  [160/200] compiled_ok=72 flagged=46
-  [170/200] compiled_ok=76 flagged=48
-  [180/200] compiled_ok=81 flagged=51
-  [190/200] compiled_ok=86 flagged=55
+prices: ETH=$1572 BTC=$51599
+  dir 6d: 998 contracts (running total 998)
+sampled 300 contracts to scan
+  [0/300] compiled_ok=0 flagged=0
+  [10/300] compiled_ok=4 flagged=3
+  [20/300] compiled_ok=11 flagged=8
+  [30/300] compiled_ok=15 flagged=11
+  [40/300] compiled_ok=19 flagged=15
+  [50/300] compiled_ok=22 flagged=17
+  [60/300] compiled_ok=28 flagged=23
+  [70/300] compiled_ok=33 flagged=28
+  [80/300] compiled_ok=35 flagged=29
+  [90/300] compiled_ok=38 flagged=31
+  [100/300] compiled_ok=44 flagged=33
+  [110/300] compiled_ok=50 flagged=37
+  [120/300] compiled_ok=56 flagged=43
+  [130/300] compiled_ok=60 flagged=46
+  [140/300] compiled_ok=64 flagged=49
+  [150/300] compiled_ok=67 flagged=51
+  [160/300] compiled_ok=71 flagged=55
+  [170/300] compiled_ok=75 flagged=56
+  [180/300] compiled_ok=80 flagged=59
+  [190/300] compiled_ok=85 flagged=64
+  [200/300] compiled_ok=89 flagged=68
+  [210/300] compiled_ok=93 flagged=72
+  [220/300] compiled_ok=100 flagged=77
+  [230/300] compiled_ok=106 flagged=82
+  [240/300] compiled_ok=110 flagged=83
+  [250/300] compiled_ok=113 flagged=85
+  [260/300] compiled_ok=120 flagged=91
+  [270/300] compiled_ok=125 flagged=94
+  [280/300] compiled_ok=129 flagged=98
+  [290/300] compiled_ok=134 flagged=103
 
-fetching on-chain value for 57 flagged contracts...
+valuing 107 flagged contracts in real USD...
 
-==== BASE-RATE RESULT ====
-sampled 200 | compiled & analysed 90 | flagged 57
-high-value-class contracts: 46 (51% of analysed)
-...of those that ACTUALLY HOLD VALUE (>0.01 ETH or tokens): 25 (54% of high-value-class)
-MONEY-RELEVANT HIT RATE: 25/90 analysed = 27.8% of contracts had a serious issue AND held value
-time: 3.7 min
-top detectors: divide-before-multiply=77, unused-return=58, write-after-write=46, reentrancy-eth=44, reentrancy-no-eth=16, unchecked-transfer=14, arbitrary-send-eth=12, uninitialized-local=11
+==== CRITICAL + REAL VALUE RESULT ====
+sampled 300 | analysed 139 | flagged(any) 107
+contracts with a CRITICAL bug (anyone withdraw/own/send): 26 (19% of analysed)
+...and real value >$10: 2  |  >$1k: 1  |  >$10k: 0
+time: 4.5 min
+critical detectors seen: arbitrary-send-eth=19, arbitrary-send-erc20=10, suicidal=1
 
-top flagged contracts BY VALUE:
-  1c6178AE715c GojoSatoru           7.5251 ETH, 10 tokens | arbitrary-send-eth,reentrancy-eth
-  1c02ce498dc6 EscrowMyEther        1.0099 ETH, 8 tokens | 
-  1cad38b87e50 Hoodles              0.019 ETH, 0 tokens | reentrancy-no-eth
-  1ca5694e2baa Abodes               0.01 ETH, 0 tokens | 
-  1c4853ec0d55 GWOKToken            0.0 ETH, 10 tokens | reentrancy-eth
-  1ca1decac405 OEN                  0.0 ETH, 3 tokens | 
-  1C81c7549099 SaitamaBack          0.0 ETH, 2 tokens | reentrancy-eth,reentrancy-no-eth,unchecked-transfer
-  1cadad44735a RETURNTOSPACE        0.0 ETH, 2 tokens | arbitrary-send-eth,reentrancy-eth
-  1c2eFc27f7E8 FraxLiquidityBridger 0.0 ETH, 2 tokens | 
-  1c109b639b35 WillSlaps            0.0 ETH, 2 tokens | reentrancy-eth,reentrancy-no-eth,tx-origin
-  1c97ac0ed073 Floki                0.0 ETH, 1 tokens | reentrancy-eth
-  1c8f91d0c0e5 Cure                 0.0 ETH, 1 tokens | reentrancy-eth
-VERDICT: WORTH BUILDING - serious bugs in contracts that hold money are common enough
+CRITICAL-bug contracts, by real value:
+  $       2,329  VideoPoker             6d3543d4b116 | arbitrary-send-eth
+  $          23  ElonFloki              6D70bceAF5dF | arbitrary-send-eth
+  $           8  KassotToken            6d759f04a5fe | arbitrary-send-erc20
+  $           0  PlatformTokenVendor    6d0fc7c4284b | arbitrary-send-erc20
+  $           0  SHIBASTA               6d493ccc683f | arbitrary-send-eth
+  $           0  GuniLev                6d72b27e9983 | arbitrary-send-erc20
+  $           0  McdMerge               6D06C6c2BCea | arbitrary-send-erc20
+  $           0  JitsuShiba             6d0c9bd17707 | arbitrary-send-eth
+  $           0  DefinitelyNotDicks     6d68790Bac41 | arbitrary-send-eth
+  $           0  ca                     6d177a19942f | arbitrary-send-eth
+  $           0  UniMintV3              6d61b5c47995 | arbitrary-send-erc20
+  $           0  HappyDiwali            6d165f343d83 | arbitrary-send-eth
+  $           0  DOGI                   6dE4Ce947c26 | arbitrary-send-eth
+  $           0  DigiDaigakuGenesis     6d3396639688 | arbitrary-send-eth
+  $           0  tyrantdog              6d35ca38db9a | arbitrary-send-eth
+VERDICT: MARGINAL - critical bugs are almost never in well-funded contracts; the valuable pond is tiny/picked-over
