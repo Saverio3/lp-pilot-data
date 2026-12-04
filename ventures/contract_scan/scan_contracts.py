@@ -67,33 +67,39 @@ def fetch_prices():
         L(f"price fetch failed, using fallbacks: {e}")
 
 def contract_value(addr):
-    """Return (eth_balance, real_value_usd). real_value_usd = ETH + major tokens only (no spam)."""
+    """Return (eth_balance, real_value_usd, holdings_str).
+    real_value_usd = ETH + major tokens (priced). holdings_str lists ALL tokens held
+    so you can eyeball meme-vs-real; only majors contribute to the USD total."""
     a = addr if addr.lower().startswith("0x") else "0x" + addr
-    eth, tok_usd = 0.0, 0.0
+    eth, tok_usd, holdings = 0.0, 0.0, []
     if not ALCHEMY:
-        return eth, 0.0
+        return eth, 0.0, ""
     try:
         b = rpc("eth_getBalance", [a, "latest"])
         eth = int(b, 16) / 1e18 if b else 0.0
     except Exception:
         pass
     try:
-        tb = rpc("alchemy_getTokenBalances", [a, list(MAJORS.keys())])
-        for t in (tb or {}).get("tokenBalances", []):
-            ca = (t.get("contractAddress") or "").lower()
-            raw = t.get("tokenBalance")
-            if not raw or ca not in MAJORS:
-                continue
-            try:
-                val = int(raw, 16)
-            except Exception:
-                continue
-            sym, dec, px = MAJORS[ca]
-            if val > 0:
-                tok_usd += (val / (10 ** dec)) * PRICES[px]
+        tb = rpc("alchemy_getTokenBalances", [a])          # ALL tokens
+        nonzero = [(t.get("contractAddress", "").lower(), int(t["tokenBalance"], 16))
+                   for t in (tb or {}).get("tokenBalances", [])
+                   if t.get("tokenBalance") and int(t["tokenBalance"], 16) > 0]
+        nonzero.sort(key=lambda x: x[1], reverse=True)
+        for ca, raw in nonzero[:15]:
+            if ca in MAJORS:
+                sym, dec, px = MAJORS[ca]; usd = (raw / 10 ** dec) * PRICES[px]; tok_usd += usd
+                holdings.append(f"{sym}=${usd:,.0f}")
+            else:
+                try:
+                    m = rpc("alchemy_getTokenMetadata", [ca]) or {}
+                    sym = m.get("symbol") or ca[:6]; dec = m.get("decimals") or 18
+                    amt = raw / 10 ** dec
+                    holdings.append(f"{sym}:{amt:.2g}")
+                except Exception:
+                    holdings.append(f"{ca[:6]}:?")
     except Exception:
         pass
-    return eth, eth * PRICES["eth"] + tok_usd
+    return eth, eth * PRICES["eth"] + tok_usd, "; ".join(holdings)
 
 def gh(url):
     req = urllib.request.Request(url, headers={"User-Agent": "scan", "Accept": "application/vnd.github+json"})
@@ -186,7 +192,10 @@ def main():
     L(f"sampled {len(paths)} contracts to scan")
     contracts = {}   # addr -> {name, findings:[...]}
     ok = 0
+    max_min = float(os.environ.get("MAX_MINUTES", "0"))   # 0 = no cap
     for i, p in enumerate(paths):
+        if max_min and (time.time() - t0) / 60 > max_min:
+            L(f"hit time cap of {max_min} min after {i} contracts - stopping"); break
         try:
             src = fetch(p)
             r = slither_one(p, src)
@@ -201,10 +210,10 @@ def main():
         time.sleep(0.05)
 
     # value flagged contracts in REAL USD (ETH + major tokens only, no spam)
-    L(f"\nvaluing {len(contracts)} flagged contracts in real USD...")
+    L(f"\nvaluing {len(contracts)} flagged contracts in real USD (+ all token holdings)...")
     for addr, c in contracts.items():
-        eth, usd = contract_value(addr)
-        c["eth"], c["usd"] = eth, usd
+        eth, usd, holds = contract_value(addr)
+        c["eth"], c["usd"], c["holdings"] = eth, usd, holds
         time.sleep(0.03)
 
     rows = []
@@ -225,11 +234,12 @@ def main():
         crit = [f for f in c["findings"] if f["critical"]]
         summary.append({"address": addr, "name": c["name"], "value_usd": round(c["usd"], 2),
                         "eth_balance": round(c["eth"], 4), "n_critical": len(crit),
-                        "critical_classes": ",".join(sorted({f["detector"] for f in crit}))})
+                        "critical_classes": ",".join(sorted({f["detector"] for f in crit})),
+                        "holdings": c.get("holdings", "")})
     summary.sort(key=lambda s: s["value_usd"], reverse=True)
     with open(OUT / "contracts_summary.csv", "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=["address", "name", "value_usd", "eth_balance",
-                                           "n_critical", "critical_classes"])
+                                           "n_critical", "critical_classes", "holdings"])
         w.writeheader(); w.writerows(summary)
 
     crit_contracts = [c for c in contracts.values() if any(f["critical"] for f in c["findings"])]
@@ -247,7 +257,7 @@ def main():
     shown = 0
     for s in summary:
         if s["n_critical"] > 0:
-            L(f"  ${s['value_usd']:>12,.0f}  {s['name'][:22]:22} {s['address'][:12]} | {s['critical_classes']}")
+            L(f"  ${s['value_usd']:>10,.0f}  {s['name'][:20]:20} | {s['critical_classes']:18} | holds: {s['holdings'][:70]}")
             shown += 1
         if shown >= 15:
             break
