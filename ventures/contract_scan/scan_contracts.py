@@ -25,12 +25,63 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "results"; OUT.mkdir(exist_ok=True)
-WORK = ROOT / "_contracts"; WORK.mkdir(exist_ok=True)
-REPO = "tintinweb/smart-contract-sanctuary-ethereum"
+CHAIN = os.environ.get("CHAIN", "ethereum").lower()
+
+# per-chain config: corpus repo, Alchemy host, native CoinGecko id, and the major
+# value-bearing tokens (stables + wrapped majors) used to price "real USD".
+CHAINS = {
+    "ethereum": {
+        "repo": "tintinweb/smart-contract-sanctuary-ethereum", "host": "eth-mainnet",
+        "native": "ethereum", "native_key": "eth",
+        "canary": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",  # WETH, holds millions of ETH
+        "majors": {
+            "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": ("USDC", 6, "usd"),
+            "0xdac17f958d2ee523a2206206994597c13d831ec7": ("USDT", 6, "usd"),
+            "0x6b175474e89094c44da98b954eedeac495271d0f": ("DAI", 18, "usd"),
+            "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": ("WETH", 18, "eth"),
+            "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599": ("WBTC", 8, "btc"),
+        }},
+    "bsc": {
+        "repo": "tintinweb/smart-contract-sanctuary-bsc", "host": "bnb-mainnet",
+        "native": "binancecoin", "native_key": "bnb",
+        "canary": "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",  # WBNB, holds millions of BNB
+        "majors": {
+            "0x55d398326f99059ff775485246999027b3197955": ("USDT", 18, "usd"),
+            "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": ("USDC", 18, "usd"),
+            "0xe9e7cea3dedca5984780bafc599bd69add087d56": ("BUSD", 18, "usd"),
+            "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c": ("WBNB", 18, "bnb"),
+            "0x2170ed0880ac9a755fd29b2688956bd959f933f8": ("ETH", 18, "eth"),
+        }},
+    "polygon": {
+        "repo": "tintinweb/smart-contract-sanctuary-polygon", "host": "polygon-mainnet",
+        "native": "matic-network", "native_key": "matic",
+        "canary": "0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270",  # WMATIC
+        "majors": {
+            "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": ("USDC", 6, "usd"),
+            "0x2791bca1f2de4661ed88a30c99a7a9449aa84174": ("USDC.e", 6, "usd"),
+            "0xc2132d05d31c914a87c6611c10748aeb04b58e8f": ("USDT", 6, "usd"),
+            "0x7ceb23fd6bc0add59e62ac25578270cff1b9f619": ("WETH", 18, "eth"),
+            "0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270": ("WMATIC", 18, "matic"),
+        }},
+    "base": {
+        "repo": "tintinweb/smart-contract-sanctuary-base", "host": "base-mainnet",
+        "native": "ethereum", "native_key": "eth",
+        "canary": "0x4200000000000000000000000000000000000006",  # WETH on Base
+        "majors": {
+            "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": ("USDC", 6, "usd"),
+            "0x4200000000000000000000000000000000000006": ("WETH", 18, "eth"),
+        }},
+}
+CFG = CHAINS.get(CHAIN, CHAINS["ethereum"])
+REPO = CFG["repo"]
 API = f"https://api.github.com/repos/{REPO}/contents"
 RAW = f"https://raw.githubusercontent.com/{REPO}/master"
 N_TARGET = int(os.environ.get("N_CONTRACTS", "120"))
+
+# chain-scoped output so runs don't clobber each other (ethereum baseline stays at results/)
+OUT = (ROOT / "results") if CHAIN == "ethereum" else (ROOT / "results" / CHAIN)
+OUT.mkdir(parents=True, exist_ok=True)
+WORK = ROOT / "_contracts"; WORK.mkdir(exist_ok=True)
 
 # Detectors kept as "findings" (High/Medium). The CRITICAL subset is "anyone can take
 # the money or take control" IF unprotected -- that's what triage decides.
@@ -48,16 +99,14 @@ def L(m): print(m, flush=True); log.append(str(m))
 def flush(): (OUT / "log.txt").write_text("\n".join(log))
 
 ALCHEMY = os.environ.get("ALCHEMY_API_KEY", "").strip()
-ALCHEMY_URL = ALCHEMY if ALCHEMY.startswith("http") else f"https://eth-mainnet.g.alchemy.com/v2/{ALCHEMY}"
+# the secret may be a bare key or a full eth-mainnet URL; extract the key and rebuild
+# the host for the chain we're scanning.
+_key = ALCHEMY.rstrip("/").split("/")[-1] if ALCHEMY.startswith("http") else ALCHEMY
+ALCHEMY_URL = f"https://{CFG['host']}.g.alchemy.com/v2/{_key}" if _key else ""
 
-MAJORS = {
-    "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": ("USDC", 6, "usd"),
-    "0xdac17f958d2ee523a2206206994597c13d831ec7": ("USDT", 6, "usd"),
-    "0x6b175474e89094c44da98b954eedeac495271d0f": ("DAI", 18, "usd"),
-    "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": ("WETH", 18, "eth"),
-    "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599": ("WBTC", 8, "btc"),
-}
-PRICES = {"eth": 3000.0, "btc": 90000.0, "usd": 1.0}
+MAJORS = CFG["majors"]
+NATIVE_KEY = CFG["native_key"]
+PRICES = {"eth": 3000.0, "btc": 90000.0, "usd": 1.0, "bnb": 600.0, "matic": 0.5}
 
 # ---------- RPC / value ----------
 def rpc(method, params):
@@ -68,14 +117,17 @@ def rpc(method, params):
         return json.loads(r.read().decode()).get("result")
 
 def fetch_prices():
+    ids = {"ethereum": "eth", "bitcoin": "btc", "binancecoin": "bnb", "matic-network": "matic"}
     try:
         req = urllib.request.Request(
-            "https://api.coingecko.com/api/v3/simple/price?ids=ethereum,bitcoin&vs_currencies=usd",
+            "https://api.coingecko.com/api/v3/simple/price?ids=" + ",".join(ids) + "&vs_currencies=usd",
             headers={"User-Agent": "scan"})
         with urllib.request.urlopen(req, timeout=30) as r:
             d = json.loads(r.read().decode())
-        PRICES["eth"] = float(d["ethereum"]["usd"]); PRICES["btc"] = float(d["bitcoin"]["usd"])
-        L(f"prices: ETH=${PRICES['eth']:.0f} BTC=${PRICES['btc']:.0f}")
+        for cg, key in ids.items():
+            if cg in d and "usd" in d[cg]:
+                PRICES[key] = float(d[cg]["usd"])
+        L(f"prices: ETH=${PRICES['eth']:.0f} BNB=${PRICES['bnb']:.0f} MATIC=${PRICES['matic']:.2f} BTC=${PRICES['btc']:.0f}")
     except Exception as e:
         L(f"price fetch failed, using fallbacks: {e}")
 
@@ -109,7 +161,7 @@ def contract_value(addr):
                     holdings.append(f"{ca[:6]}:?")
     except Exception:
         pass
-    return eth, eth * PRICES["eth"] + tok_usd, "; ".join(holdings)
+    return eth, eth * PRICES[NATIVE_KEY] + tok_usd, "; ".join(holdings)
 
 # ---------- corpus ----------
 def gh(url):
@@ -315,7 +367,18 @@ def slither_one(path, src):
 # ---------- main ----------
 def main():
     t0 = time.time()
+    L(f"=== contract scan v5 | chain={CHAIN} | repo={REPO} ===")
     fetch_prices()
+    # canary: value a known-funded wrapped-native contract. If it reads $0, the RPC/key
+    # doesn't cover this chain -> every value is bogus, so DON'T trust a $0 "empty" result.
+    rpc_ok = True
+    can = CFG.get("canary")
+    if can and ALCHEMY_URL:
+        _, cval, _ = contract_value(can)
+        rpc_ok = cval > 1000
+        L(f"canary {can[:10]} value=${cval:,.0f} -> RPC value pipeline {'OK' if rpc_ok else 'BROKEN (key may not cover '+CHAIN+')'}")
+    elif not ALCHEMY_URL:
+        rpc_ok = False; L("no ALCHEMY key -> values unavailable")
     paths = list_sol_files()
     L(f"sampled {len(paths)} contracts to scan")
     contracts = {}
@@ -394,7 +457,7 @@ def main():
     def cnt(lst, thr): return sum(1 for c in lst if c["usd"] > thr)
 
     mins = (time.time() - t0) / 60
-    L("\n==== v5 TRIAGED RESULT ====")
+    L(f"\n==== v5 TRIAGED RESULT [chain={CHAIN}] ====")
     L(f"sampled {len(paths)} | analysed {ok} | flagged(any finding) {len(contracts)}")
     L(f"raw critical (detector class only, v4-style): {len(raw_crit)} ({100*len(raw_crit)/max(ok,1):.0f}% of analysed)")
     L(f"  -> privileged (owner/admin only = FALSE POSITIVE for theft): {len(priv)}")
@@ -416,13 +479,18 @@ def main():
         L("  (none: no open/drainable critical bug sits in a contract holding >$10)")
 
     open_valuable = cnt(openish, 1000)
-    verdict = ("REAL TARGETS EXIST - unprivileged-exploitable bugs in contracts holding >$1k; worth a proper look"
-               if open_valuable >= 3 else
-               "NOT A BUSINESS - after killing owner-only false positives, ~no unprivileged-exploitable bug sits in a funded contract")
-    L(f"\nVERDICT: {verdict}")
+    if not rpc_ok:
+        verdict = f"VALUE DATA UNAVAILABLE on {CHAIN} (canary failed) - bug counts are valid, $ figures are NOT; re-run with a key that covers {CHAIN}"
+    else:
+        verdict = ("REAL TARGETS EXIST - unprivileged-exploitable bugs in contracts holding >$1k; worth a proper look"
+                   if open_valuable >= 3 else
+                   "NOT A BUSINESS - after killing owner-only false positives, ~no unprivileged-exploitable bug sits in a funded contract")
+    L(f"\nrpc_value_ok={rpc_ok}")
+    L(f"VERDICT: {verdict}")
 
     (OUT / "REPORT.md").write_text(
-        "# Contract scan v5 - triaged (access-control aware)\n\n"
+        f"# Contract scan v5 - triaged (access-control aware) - chain: {CHAIN}\n\n"
+        f"- rpc value pipeline ok: {rpc_ok}\n"
         f"- analysed: {ok}/{len(paths)}\n"
         f"- raw critical (v4-style, detector class only): {len(raw_crit)}\n"
         f"- privileged / owner-only (FALSE POSITIVE for theft): {len(priv)}\n"
