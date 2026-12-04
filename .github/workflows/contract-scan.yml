@@ -24,7 +24,10 @@ jobs:
           N_CONTRACTS: ${{ github.event.inputs.n || '500' }}
           CHAIN: ${{ github.event.inputs.chain || 'ethereum' }}
           MAX_MINUTES: '95'
-        run: python ventures/contract_scan/scan_contracts.py 2>&1 | tee ventures/contract_scan/results/stdout.txt || true
+        run: |
+          mkdir -p ventures/contract_scan/results/${CHAIN}
+          OUTDIR=ventures/contract_scan/results/$([ "$CHAIN" = ethereum ] && echo "" || echo "$CHAIN/")
+          python ventures/contract_scan/scan_contracts.py 2>&1 | tee "${OUTDIR}stdout.txt" || true
       - if: always()
         run: |
           git config user.name "data-bot"
