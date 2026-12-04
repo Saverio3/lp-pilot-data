@@ -1,8 +1,8 @@
 # Pilot B - airdrop retention (UNI)
 
 - wallets: 1200
-- base retention: 41.9%
-- ROC-AUC: 0.555
-- top-decile retention: 44.2% (lift 1.05x)
+- base retention: 56.9%
+- ROC-AUC: 0.602
+- top-decile retention: 70.0% (lift 1.23x)
 
-**WEAK/NO signal - retention not predictable from pre-drop behaviour**
+**SIGNAL - pre-drop behaviour predicts retention, forecasting product viable**
