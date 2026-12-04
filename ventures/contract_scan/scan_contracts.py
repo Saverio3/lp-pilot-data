@@ -106,6 +106,13 @@ ALCHEMY_URL = f"https://{CFG['host']}.g.alchemy.com/v2/{_key}" if _key else ""
 
 MAJORS = CFG["majors"]
 NATIVE_KEY = CFG["native_key"]
+NATIVE_SYMBOL = {"eth": "ETH", "bnb": "BNB", "matic": "MATIC"}.get(NATIVE_KEY, NATIVE_KEY.upper())
+NETWORK = CFG["host"]  # also the Alchemy Prices API network string
+EXPLORER = {"ethereum": "https://etherscan.io/address/", "bsc": "https://bscscan.com/address/",
+            "polygon": "https://polygonscan.com/address/", "base": "https://basescan.org/address/"}
+def explorer(addr):
+    a = addr if addr.lower().startswith("0x") else "0x" + addr
+    return EXPLORER.get(CHAIN, "https://etherscan.io/address/") + a
 PRICES = {"eth": 3000.0, "btc": 90000.0, "usd": 1.0, "bnb": 600.0, "matic": 0.5}
 
 # ---------- RPC / value ----------
@@ -162,6 +169,84 @@ def contract_value(addr):
     except Exception:
         pass
     return eth, eth * PRICES[NATIVE_KEY] + tok_usd, "; ".join(holdings)
+
+def price_tokens(addrs):
+    """USD price per token via Alchemy Prices API (by-address). {addr_lower: usd_price}.
+    Prices ANY token with market data -- incl. meme tokens with real DEX liquidity.
+    Tokens with no price (illiquid/worthless) are simply absent from the result."""
+    out = {}
+    if not _key or not addrs:
+        return out
+    url = f"https://api.g.alchemy.com/prices/v1/{_key}/tokens/by-address"
+    uniq = list({a.lower() for a in addrs})
+    for i in range(0, len(uniq), 25):
+        body = {"addresses": [{"network": NETWORK, "address": a} for a in uniq[i:i + 25]]}
+        try:
+            req = urllib.request.Request(url, method="POST", data=json.dumps(body).encode(),
+                                         headers={"content-type": "application/json"})
+            with urllib.request.urlopen(req, timeout=40) as r:
+                d = json.loads(r.read().decode())
+            for item in d.get("data", []):
+                a = (item.get("address") or "").lower()
+                for p in (item.get("prices") or []):
+                    if p.get("currency") == "usd":
+                        try: out[a] = float(p.get("value")); break
+                        except Exception: pass
+        except Exception as e:
+            L(f"  price_tokens batch failed: {e}")
+        time.sleep(0.15)
+    return out
+
+def contract_value_full(addr):
+    """Rich valuation: price EVERY held token (not just majors) via Alchemy Prices API.
+    Returns native amount/usd, non-native (token) usd, total usd, and a per-token breakdown.
+    This is the fix for 'the value is in meme tokens we were ignoring'."""
+    a = addr if addr.lower().startswith("0x") else "0x" + addr
+    res = {"native_amt": 0.0, "native_usd": 0.0, "nonnative_usd": 0.0, "total_usd": 0.0,
+           "n_tokens": 0, "n_priced": 0, "breakdown": ""}
+    if not _key:
+        return res
+    try:
+        b = rpc("eth_getBalance", [a, "latest"]); res["native_amt"] = int(b, 16) / 1e18 if b else 0.0
+    except Exception:
+        pass
+    res["native_usd"] = res["native_amt"] * PRICES[NATIVE_KEY]
+    toks = []  # (addr, sym, amt)
+    try:
+        tb = rpc("alchemy_getTokenBalances", [a])
+        nonzero = [(t.get("contractAddress", "").lower(), int(t["tokenBalance"], 16))
+                   for t in (tb or {}).get("tokenBalances", [])
+                   if t.get("tokenBalance") and int(t["tokenBalance"], 16) > 0]
+        nonzero.sort(key=lambda x: x[1], reverse=True)
+        for ca, raw in nonzero[:40]:
+            dec, sym = 18, ca[:6]
+            if ca in MAJORS:
+                sym, dec, _ = MAJORS[ca]
+            else:
+                try:
+                    m = rpc("alchemy_getTokenMetadata", [ca]) or {}
+                    sym = m.get("symbol") or ca[:6]
+                    dec = m.get("decimals") if m.get("decimals") is not None else 18
+                except Exception:
+                    pass
+            toks.append((ca, sym, raw / 10 ** int(dec or 18)))
+    except Exception:
+        pass
+    res["n_tokens"] = len(toks)
+    prices = price_tokens([t[0] for t in toks])
+    parts = []
+    for ca, sym, amt in toks:
+        px = prices.get(ca)
+        if px is None and ca in MAJORS:
+            _, _, pk = MAJORS[ca]; px = PRICES[pk]
+        if px is not None:
+            usd = amt * px; res["nonnative_usd"] += usd; res["n_priced"] += 1
+            parts.append(f"{sym}=${usd:,.2f}")
+        else:
+            parts.append(f"{sym}:{amt:.3g}(unpriced)")
+    res["total_usd"] = res["native_usd"] + res["nonnative_usd"]
+    res["breakdown"] = "; ".join(parts[:25])
+    return res
 
 # ---------- corpus ----------
 def gh(url):
@@ -410,96 +495,74 @@ def main():
     for addr, c in contracts.items():
         c["label"] = best_label(c)
 
-    # value only the ones that still look sellable (open / drain / unclear) + privileged for contrast
-    to_value = {a: c for a, c in contracts.items() if c["label"]}
-    L(f"\nvaluing {len(to_value)} contracts with a critical finding in real USD...")
-    for addr, c in to_value.items():
-        eth, usd, holds = contract_value(addr)
-        c["eth"], c["usd"], c["holdings"] = eth, usd, holds
-        time.sleep(0.03)
-    for addr, c in contracts.items():
-        c.setdefault("eth", 0.0); c.setdefault("usd", 0.0); c.setdefault("holdings", "")
-
-    # ---- CSVs ----
-    rows = []
-    for addr, c in contracts.items():
-        for f in c["findings"]:
-            rows.append({"address": addr, "name": c["name"], "detector": f["detector"],
-                         "impact": f["impact"], "confidence": f["confidence"],
-                         "func": f["func"], "critical": f["critical"], "triage": f["triage"],
-                         "value_usd": round(c["usd"], 2), "eth_balance": round(c["eth"], 4)})
-    rows.sort(key=lambda r: r["value_usd"], reverse=True)
-    with open(OUT / "findings.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["address", "name", "detector", "impact", "confidence",
-                                           "func", "critical", "triage", "value_usd", "eth_balance"])
-        w.writeheader(); w.writerows(rows)
-
-    summary = []
-    for addr, c in contracts.items():
-        crit = [f for f in c["findings"] if f["critical"]]
-        summary.append({"address": addr, "name": c["name"], "value_usd": round(c["usd"], 2),
-                        "eth_balance": round(c["eth"], 4), "label": c["label"],
-                        "n_critical": len(crit),
-                        "critical_classes": ",".join(sorted({f["detector"] for f in crit})),
-                        "holdings": c.get("holdings", "")})
-    summary.sort(key=lambda s: s["value_usd"], reverse=True)
-    with open(OUT / "contracts_summary.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["address", "name", "value_usd", "eth_balance", "label",
-                                           "n_critical", "critical_classes", "holdings"])
-        w.writeheader(); w.writerows(summary)
-
-    # ---- the numbers that decide it ----
+    # ---- v6 DRASTIC FINAL CHECK: drain-to-caller ONLY, price EVERY token (not just majors) ----
+    MIN_VALUE = float(os.environ.get("MIN_VALUE", "0.5"))
     raw_crit = [c for c in contracts.values() if any(f["critical"] for f in c["findings"])]
-    openish = [c for c in contracts.values() if c["label"] in ("open", "drain-to-caller")]
-    drain = [c for c in contracts.values() if c["label"] == "drain-to-caller"]
-    priv = [c for c in contracts.values() if c["label"] == "privileged"]
-    unclear = [c for c in contracts.values() if c["label"] == "unclear"]
-    def cnt(lst, thr): return sum(1 for c in lst if c["usd"] > thr)
+    priv = sum(1 for c in contracts.values() if c["label"] == "privileged")
+    unclear = sum(1 for c in contracts.values() if c["label"] == "unclear")
+    openc = sum(1 for c in contracts.values() if c["label"] == "open")
+    drain_addrs = [a for a, c in contracts.items() if c["label"] == "drain-to-caller"]
+
+    L(f"\nanalysed {ok} | drain-to-caller found: {len(drain_addrs)}")
+    L(f"pricing EVERY token held by the {len(drain_addrs)} drain-to-caller contracts (meme tokens incl.)...")
+    drain_rows = []
+    for n, addr in enumerate(drain_addrs):
+        c = contracts[addr]
+        dfs = [f for f in c["findings"] if f["triage"] == "drain-to-caller"]
+        v = contract_value_full(addr)
+        drain_rows.append({
+            "chain": CHAIN, "address": addr, "name": c["name"],
+            "detectors": ",".join(sorted({f["detector"] for f in dfs})),
+            "funcs": ",".join(sorted({f["func"] for f in dfs if f["func"]})),
+            "native_symbol": NATIVE_SYMBOL, "native_amount": round(v["native_amt"], 6),
+            "native_usd": round(v["native_usd"], 2), "nonnative_usd": round(v["nonnative_usd"], 2),
+            "total_usd": round(v["total_usd"], 2), "n_tokens": v["n_tokens"], "n_priced": v["n_priced"],
+            "token_breakdown": v["breakdown"], "explorer_url": explorer(addr)})
+        if n % 10 == 0:
+            L(f"  priced [{n}/{len(drain_addrs)}]")
+        time.sleep(0.03)
+
+    drain_rows.sort(key=lambda r: r["total_usd"], reverse=True)
+    funded = [r for r in drain_rows if r["total_usd"] > MIN_VALUE]
+    cols = ["chain", "address", "name", "detectors", "funcs", "native_symbol", "native_amount",
+            "native_usd", "nonnative_usd", "total_usd", "n_tokens", "n_priced",
+            "token_breakdown", "explorer_url"]
+    with open(OUT / "drain_all.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols); w.writeheader(); w.writerows(drain_rows)
+    with open(OUT / "drain_funded.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=cols); w.writeheader(); w.writerows(funded)
 
     mins = (time.time() - t0) / 60
-    L(f"\n==== v5 TRIAGED RESULT [chain={CHAIN}] ====")
-    L(f"sampled {len(paths)} | analysed {ok} | flagged(any finding) {len(contracts)}")
-    L(f"raw critical (detector class only, v4-style): {len(raw_crit)} ({100*len(raw_crit)/max(ok,1):.0f}% of analysed)")
-    L(f"  -> privileged (owner/admin only = FALSE POSITIVE for theft): {len(priv)}")
-    L(f"  -> unclear (couldn't resolve function): {len(unclear)}")
-    L(f"  -> OPEN (anyone can call = sellable): {len(openish)} ({100*len(openish)/max(ok,1):.1f}% of analysed)")
-    L(f"       of which drain-to-caller (anyone drains to self): {len(drain)}")
-    L(f"\nOPEN critical AND real value  >$10: {cnt(openish,10)} | >$1k: {cnt(openish,1000)} | >$10k: {cnt(openish,10000)}")
-    L(f"drain-to-caller AND real value >$10: {cnt(drain,10)} | >$1k: {cnt(drain,1000)} | >$10k: {cnt(drain,10000)}")
-
-    L("\nOPEN/drain contracts with real value >$10 (verify these by hand):")
-    shown = 0
-    for s in summary:
-        if s["label"] in ("open", "drain-to-caller") and s["value_usd"] > 10:
-            L(f"  ${s['value_usd']:>12,.0f}  [{s['label']:16}] {s['name'][:20]:20} | {s['critical_classes']:18} | {s['holdings'][:60]}")
-            shown += 1
-        if shown >= 25:
-            break
-    if shown == 0:
-        L("  (none: no open/drainable critical bug sits in a contract holding >$10)")
-
-    open_valuable = cnt(openish, 1000)
-    if not rpc_ok:
-        verdict = f"VALUE DATA UNAVAILABLE on {CHAIN} (canary failed) - bug counts are valid, $ figures are NOT; re-run with a key that covers {CHAIN}"
+    L(f"\n==== v6 DRAIN-TO-CALLER + ANY-TOKEN VALUE [chain={CHAIN}] ====")
+    L(f"analysed {ok} in {mins:.0f} min | raw critical {len(raw_crit)} | privileged {priv} | unclear {unclear} | open {openc}")
+    L(f"drain-to-caller total: {len(drain_addrs)}")
+    L(f"drain-to-caller with ANY-token value > ${MIN_VALUE}: {len(funded)}")
+    if funded:
+        L("\nFUNDED drain-to-caller (anyone withdraws to own wallet AND holds value):")
+        for r in funded[:40]:
+            L(f"  ${r['total_usd']:>12,.2f}  (native ${r['native_usd']:,.2f} + tokens ${r['nonnative_usd']:,.2f})  "
+              f"{r['name'][:18]:18} {r['detectors']:22} {r['token_breakdown'][:60]}")
     else:
-        verdict = ("REAL TARGETS EXIST - unprivileged-exploitable bugs in contracts holding >$1k; worth a proper look"
-                   if open_valuable >= 3 else
-                   "NOT A BUSINESS - after killing owner-only false positives, ~no unprivileged-exploitable bug sits in a funded contract")
+        L("  (none: no drain-to-caller contract holds > $%.2f in ANY token, native or not)" % MIN_VALUE)
+
+    if not rpc_ok:
+        verdict = f"VALUE DATA UNAVAILABLE on {CHAIN} (canary failed) - counts valid, $ NOT; use a key that covers {CHAIN}"
+    elif len(funded) >= 3:
+        verdict = f"SIGNAL - {len(funded)} drain-to-caller contracts actually hold value (incl. non-native). WORTH A LOOK."
+    else:
+        verdict = "NOT A BUSINESS - even counting every meme token, ~no anyone-drains-to-self bug sits in a funded contract"
     L(f"\nrpc_value_ok={rpc_ok}")
     L(f"VERDICT: {verdict}")
 
     (OUT / "REPORT.md").write_text(
-        f"# Contract scan v5 - triaged (access-control aware) - chain: {CHAIN}\n\n"
-        f"- rpc value pipeline ok: {rpc_ok}\n"
-        f"- analysed: {ok}/{len(paths)}\n"
-        f"- raw critical (v4-style, detector class only): {len(raw_crit)}\n"
-        f"- privileged / owner-only (FALSE POSITIVE for theft): {len(priv)}\n"
-        f"- unclear: {len(unclear)}\n"
-        f"- **OPEN (anyone can call): {len(openish)}**  (drain-to-caller: {len(drain)})\n\n"
-        f"- OPEN AND value >$10: {cnt(openish,10)} | >$1k: {cnt(openish,1000)} | >$10k: {cnt(openish,10000)}\n"
-        f"- drain-to-caller AND value >$1k: {cnt(drain,1000)}\n\n"
+        f"# Contract scan v6 - drain-to-caller + ALL-token value - chain: {CHAIN}\n\n"
+        f"- rpc value pipeline ok: {rpc_ok}\n- analysed: {ok} in {mins:.0f} min\n"
+        f"- raw critical: {len(raw_crit)} | privileged: {priv} | unclear: {unclear} | open: {openc}\n"
+        f"- **drain-to-caller (anyone withdraws to own wallet): {len(drain_addrs)}**\n"
+        f"- **drain-to-caller holding > ${MIN_VALUE} in ANY token (native or meme): {len(funded)}**\n\n"
         f"**VERDICT: {verdict}**\n\n"
-        "findings.csv has a `triage` column; contracts_summary.csv has a `label` per contract.\n")
+        "drain_funded.csv = the money question (value in any token). drain_all.csv = every "
+        "drain-to-caller incl. $0. Columns: native + non-native + total USD, per-token breakdown, explorer link.\n")
     flush()
 
 if __name__ == "__main__":

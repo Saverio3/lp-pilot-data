@@ -2,8 +2,10 @@ name: contract-scan
 on:
   workflow_dispatch:
     inputs:
-      n: {description: contracts to scan, default: '500'}
+      n: {description: contracts to scan, default: '12000'}
       chain: {description: 'chain: ethereum|bsc|polygon|base', default: 'ethereum'}
+      max_minutes: {description: 'time cap (min)', default: '190'}
+      min_value: {description: 'keep drain-to-caller holding > $X (any token)', default: '0.5'}
   push:
     paths: ['ventures/contract_scan/**', '.github/workflows/contract-scan.yml']
 permissions:
@@ -11,19 +13,20 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.11'}
       - run: pip install slither-analyzer solc-select
-      - name: Run triaged contract scan (v5)
+      - name: Run drain-to-caller + all-token-value scan (v6)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
-          N_CONTRACTS: ${{ github.event.inputs.n || '500' }}
+          N_CONTRACTS: ${{ github.event.inputs.n || '12000' }}
           CHAIN: ${{ github.event.inputs.chain || 'ethereum' }}
-          MAX_MINUTES: '95'
+          MAX_MINUTES: ${{ github.event.inputs.max_minutes || '190' }}
+          MIN_VALUE: ${{ github.event.inputs.min_value || '0.5' }}
         run: |
           mkdir -p ventures/contract_scan/results/${CHAIN}
           OUTDIR=ventures/contract_scan/results/$([ "$CHAIN" = ethereum ] && echo "" || echo "$CHAIN/")
