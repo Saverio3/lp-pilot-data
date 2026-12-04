@@ -1,0 +1,6 @@
+chain,address,name,detectors,funcs,native_symbol,native_amount,native_usd,nonnative_usd,total_usd,n_tokens,n_priced,token_breakdown,explorer_url
+ethereum,3c4425827c531ae37970eb4349091f9a8145f251,Broker,arbitrary-send-eth,"buy,collect",ETH,0.006877,10.75,0.0,10.75,0,0,,https://etherscan.io/address/0x3c4425827c531ae37970eb4349091f9a8145f251
+ethereum,C2A35727F6843AD6cC7888587f752246290B3F1c,DOLANDUK,arbitrary-send-eth,withdrawContractFunds,ETH,0.002925,4.57,0.0,4.57,1,0,DOLANDUK:7.39e+07(unpriced),https://etherscan.io/address/0xC2A35727F6843AD6cC7888587f752246290B3F1c
+ethereum,dBBC6B748B2144FffaFEe8F70665A0e25c23B330,HustlersUniversity2,arbitrary-send-eth,withdrawStuckEth,ETH,0.001507,2.36,0.0,2.36,1,0,💰:1.47e+05(unpriced),https://etherscan.io/address/0xdBBC6B748B2144FffaFEe8F70665A0e25c23B330
+ethereum,f58383c648faa6a3963832cf801f4f313d2f875c,MATRIXINU,arbitrary-send-eth,clearStuckETH,ETH,0.001334,2.09,0.0,2.09,1,0,MATRIX:2.82e+06(unpriced),https://etherscan.io/address/0xf58383c648faa6a3963832cf801f4f313d2f875c
+ethereum,cCc5f6Be78fA3f8B421F80ea2eb525FeCbF68a99,DameTuCositaAlien,arbitrary-send-eth,clearStuckETH,ETH,0.001308,2.05,0.0,2.05,1,0,DTCA:2.41e+10(unpriced),https://etherscan.io/address/0xcCc5f6Be78fA3f8B421F80ea2eb525FeCbF68a99
