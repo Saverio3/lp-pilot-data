@@ -19,9 +19,9 @@ sampling 1200 recipients for features+labels
   processed 1000/1200
   processed 1100/1200
 
-usable wallets: 1200 | base retention rate: 90.4%
+usable wallets: 1200 | base retention rate: 16.4%
 
 === RESULT ===
-ROC-AUC (pre-drop features predicting 90d retention): 0.783  (0.5 = no signal)
-Top-decile predicted retention: 99.2%  vs base 90.4%  (lift 1.10x)
-VERDICT: SIGNAL - pre-drop behaviour predicts retention, forecasting product viable
+ROC-AUC (pre-drop features predicting 90d retention): 0.507  (0.5 = no signal)
+Top-decile predicted retention: 26.7%  vs base 16.4%  (lift 1.62x)
+VERDICT: WEAK/NO signal - retention not predictable from pre-drop behaviour

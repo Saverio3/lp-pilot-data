@@ -1,23 +1,23 @@
-  fetched Aptos: 1505 days
-  fetched Arbitrum: 1948 days
-  fetched Avalanche: 2131 days
-  fetched BSC: 2226 days
-  fetched Base: 1798 days
-  fetched Blast: 1013 days
-  fetched Celo: 2387 days
-  fetched Cronos: 1849 days
-  fetched Ethereum: 3355 days
-  fetched Fantom: 2107 days
-  fetched Gnosis: 2116 days
-  fetched Linea: 1234 days
-  fetched Mantle: 1236 days
-  fetched Metis: 1829 days
-  fetched Optimism: 1969 days
-  fetched Polygon: 2248 days
-  fetched Scroll: 1150 days
-  fetched Solana: 2088 days
-  fetched Sui: 1308 days
-  fetched Tron: 2436 days
+  fetched Aptos: 1506 days
+  fetched Arbitrum: 1949 days
+  fetched Avalanche: 2132 days
+  fetched BSC: 2227 days
+  fetched Base: 1799 days
+  fetched Blast: 1014 days
+  fetched Celo: 2388 days
+  fetched Cronos: 1850 days
+  fetched Ethereum: 3356 days
+  fetched Fantom: 2108 days
+  fetched Gnosis: 2117 days
+  fetched Linea: 1235 days
+  fetched Mantle: 1237 days
+  fetched Metis: 1830 days
+  fetched Optimism: 1970 days
+  fetched Polygon: 2249 days
+  fetched Scroll: 1151 days
+  fetched Solana: 2089 days
+  fetched Sui: 1309 days
+  fetched Tron: 2437 days
   Arbitrum   2023-03-23: effect=+36.1%  placebo_p=0.067
   Optimism   2022-05-31: effect=+4.4%  placebo_p=0.923
   Polygon    2023-01-17: effect=+7.3%  placebo_p=0.571
