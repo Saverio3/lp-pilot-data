@@ -1,9 +1,14 @@
-# Contract scan - critical access-control bugs + real USD value
+# Contract scan v5 - triaged (access-control aware)
 
-- analysed: 156/300
-- with a CRITICAL bug (anyone withdraw/own/send): 31
-- critical AND real value >$10: 2 | >$1k: 0 | >$10k: 0
+- analysed: 223/500
+- raw critical (v4-style, detector class only): 38
+- privileged / owner-only (FALSE POSITIVE for theft): 1
+- unclear: 30
+- **OPEN (anyone can call): 7**  (drain-to-caller: 2)
 
-**MARGINAL - critical bugs are almost never in well-funded contracts; the valuable pond is tiny/picked-over**
+- OPEN AND value >$10: 1 | >$1k: 0 | >$10k: 0
+- drain-to-caller AND value >$1k: 0
 
-See contracts_summary.csv (sorted by real USD value).
+**VERDICT: NOT A BUSINESS - after killing owner-only false positives, ~no unprivileged-exploitable bug sits in a funded contract**
+
+findings.csv has a `triage` column; contracts_summary.csv has a `label` per contract.

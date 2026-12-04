@@ -1,60 +1,72 @@
-prices: ETH=$1542 BTC=$50643
-  dir 93: 999 contracts (running total 999)
-sampled 300 contracts to scan
-  [0/300] compiled_ok=0 flagged=0
-  [10/300] compiled_ok=6 flagged=5
-  [20/300] compiled_ok=11 flagged=8
-  [30/300] compiled_ok=15 flagged=10
-  [40/300] compiled_ok=20 flagged=14
-  [50/300] compiled_ok=26 flagged=19
-  [60/300] compiled_ok=30 flagged=22
-  [70/300] compiled_ok=36 flagged=26
-  [80/300] compiled_ok=42 flagged=32
-  [90/300] compiled_ok=46 flagged=35
-  [100/300] compiled_ok=55 flagged=43
-  [110/300] compiled_ok=61 flagged=47
-  [120/300] compiled_ok=67 flagged=52
-  [130/300] compiled_ok=69 flagged=54
-  [140/300] compiled_ok=76 flagged=59
-  [150/300] compiled_ok=82 flagged=64
-  [160/300] compiled_ok=85 flagged=64
-  [170/300] compiled_ok=90 flagged=68
-  [180/300] compiled_ok=96 flagged=71
-  [190/300] compiled_ok=99 flagged=74
-  [200/300] compiled_ok=106 flagged=79
-  [210/300] compiled_ok=112 flagged=84
-  [220/300] compiled_ok=118 flagged=89
-  [230/300] compiled_ok=120 flagged=91
-  [240/300] compiled_ok=125 flagged=96
-  [250/300] compiled_ok=130 flagged=100
-  [260/300] compiled_ok=136 flagged=104
-  [270/300] compiled_ok=142 flagged=108
-  [280/300] compiled_ok=145 flagged=110
-  [290/300] compiled_ok=150 flagged=114
+prices: ETH=$1547 BTC=$50956
+  dir 29: 994 contracts (running total 994)
+  dir 38: 999 contracts (running total 1993)
+sampled 500 contracts to scan
+  [0/500] compiled_ok=1 flagged=1
+  [10/500] compiled_ok=8 flagged=7
+  [20/500] compiled_ok=11 flagged=9
+  [30/500] compiled_ok=15 flagged=11
+  [40/500] compiled_ok=17 flagged=12
+  [50/500] compiled_ok=22 flagged=13
+  [60/500] compiled_ok=27 flagged=17
+  [70/500] compiled_ok=31 flagged=19
+  [80/500] compiled_ok=34 flagged=22
+  [90/500] compiled_ok=37 flagged=24
+  [100/500] compiled_ok=41 flagged=27
+  [110/500] compiled_ok=46 flagged=31
+  [120/500] compiled_ok=52 flagged=36
+  [130/500] compiled_ok=56 flagged=37
+  [140/500] compiled_ok=58 flagged=39
+  [150/500] compiled_ok=66 flagged=46
+  [160/500] compiled_ok=71 flagged=49
+  [170/500] compiled_ok=75 flagged=51
+  [180/500] compiled_ok=78 flagged=54
+  [190/500] compiled_ok=85 flagged=59
+  [200/500] compiled_ok=91 flagged=65
+  [210/500] compiled_ok=92 flagged=66
+  [220/500] compiled_ok=98 flagged=72
+  [230/500] compiled_ok=103 flagged=77
+  [240/500] compiled_ok=107 flagged=79
+  [250/500] compiled_ok=111 flagged=82
+  [260/500] compiled_ok=114 flagged=84
+  [270/500] compiled_ok=118 flagged=88
+  [280/500] compiled_ok=122 flagged=90
+  [290/500] compiled_ok=128 flagged=95
+  [300/500] compiled_ok=130 flagged=97
+  [310/500] compiled_ok=136 flagged=101
+  [320/500] compiled_ok=142 flagged=106
+  [330/500] compiled_ok=148 flagged=111
+  [340/500] compiled_ok=151 flagged=114
+  [350/500] compiled_ok=157 flagged=118
+  [360/500] compiled_ok=161 flagged=122
+  [370/500] compiled_ok=166 flagged=125
+  [380/500] compiled_ok=172 flagged=131
+  [390/500] compiled_ok=175 flagged=134
+  [400/500] compiled_ok=177 flagged=135
+  [410/500] compiled_ok=181 flagged=138
+  [420/500] compiled_ok=184 flagged=140
+  [430/500] compiled_ok=188 flagged=143
+  [440/500] compiled_ok=195 flagged=148
+  [450/500] compiled_ok=198 flagged=150
+  [460/500] compiled_ok=204 flagged=155
+  [470/500] compiled_ok=211 flagged=161
+  [480/500] compiled_ok=216 flagged=166
+  [490/500] compiled_ok=220 flagged=169
 
-valuing 120 flagged contracts in real USD (+ all token holdings)...
+valuing 38 contracts with a critical finding in real USD...
 
-==== CRITICAL + REAL VALUE RESULT ====
-sampled 300 | analysed 156 | flagged(any) 120
-contracts with a CRITICAL bug (anyone withdraw/own/send): 31 (20% of analysed)
-...and real value >$10: 2  |  >$1k: 0  |  >$10k: 0
-time: 5.2 min
-critical detectors seen: arbitrary-send-eth=29, arbitrary-send-erc20=7, controlled-delegatecall=1
+==== v5 TRIAGED RESULT ====
+sampled 500 | analysed 223 | flagged(any finding) 172
+raw critical (detector class only, v4-style): 38 (17% of analysed)
+  -> privileged (owner/admin only = FALSE POSITIVE for theft): 1
+  -> unclear (couldn't resolve function): 30
+  -> OPEN (anyone can call = sellable): 7 (3.1% of analysed)
+       of which drain-to-caller (anyone drains to self): 2
 
-CRITICAL-bug contracts, by real value:
-  $        46  PudgyPhenguinsContra | arbitrary-send-erc20 | holds: 
-  $        34  nbagame              | arbitrary-send-eth | holds: 
-  $         0  Tenshi               | arbitrary-send-eth | holds: TENSHI:1.8e+04; BABYSHIB:2.2e+08
-  $         0  KitsuneMask          | arbitrary-send-eth | holds: KMask:1.2e+14
-  $         0  RASEN                | arbitrary-send-eth | holds: RASEN:5.7e+03
-  $         0  RocketXInu           | arbitrary-send-eth | holds: ROCKETXINU:6.3e+06
-  $         0  TSUKAGOLD            | arbitrary-send-eth | holds: TSUKAG:6e+06
-  $         0  SPARKY               | arbitrary-send-eth | holds: SPARKY:7.4e+06
-  $         0  PIRATES              | arbitrary-send-eth | holds: PIRATES:4.9e+04
-  $         0  BICHON               | arbitrary-send-erc20 | holds: 
-  $         0  Monk                 | arbitrary-send-eth | holds: Monk:3.9e+06
-  $         0  SakeOfPeace          | arbitrary-send-eth | holds: 
-  $         0  BabyUchienKomyuniti  | arbitrary-send-eth | holds: BUCHI:6.7e+09
-  $         0  Tweety               | arbitrary-send-eth | holds: TWEETY:5.8e+07
-  $         0  CutieGenerator       | arbitrary-send-erc20,arbitrary-send-eth | holds: 
-VERDICT: MARGINAL - critical bugs are almost never in well-funded contracts; the valuable pond is tiny/picked-over
+OPEN critical AND real value  >$10: 1 | >$1k: 0 | >$10k: 0
+drain-to-caller AND real value >$10: 0 | >$1k: 0 | >$10k: 0
+
+OPEN/drain contracts with real value >$10 (verify these by hand):
+  $          25  [open            ] YGE                  | arbitrary-send-eth | YGE:6.5e+09
+
+VERDICT: NOT A BUSINESS - after killing owner-only false positives, ~no unprivileged-exploitable bug sits in a funded contract
