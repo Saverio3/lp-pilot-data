@@ -1,15 +1,11 @@
-# Contract scan v5 - triaged (access-control aware) - chain: bsc
+# Contract scan v6 - drain-to-caller + ALL-token value - chain: bsc
 
 - rpc value pipeline ok: True
-- analysed: 401/500
-- raw critical (v4-style, detector class only): 119
-- privileged / owner-only (FALSE POSITIVE for theft): 1
-- unclear: 75
-- **OPEN (anyone can call): 43**  (drain-to-caller: 2)
+- analysed: 9563 in 164 min
+- raw critical: 2790 | privileged: 40 | unclear: 1533 | open: 1119
+- **drain-to-caller (anyone withdraws to own wallet): 98**
+- **drain-to-caller holding > $0.5 in ANY token (native or meme): 12**
 
-- OPEN AND value >$10: 0 | >$1k: 0 | >$10k: 0
-- drain-to-caller AND value >$1k: 0
+**VERDICT: SIGNAL - 12 drain-to-caller contracts actually hold value (incl. non-native). WORTH A LOOK.**
 
-**VERDICT: NOT A BUSINESS - after killing owner-only false positives, ~no unprivileged-exploitable bug sits in a funded contract**
-
-findings.csv has a `triage` column; contracts_summary.csv has a `label` per contract.
+drain_funded.csv = the money question (value in any token). drain_all.csv = every drain-to-caller incl. $0. Columns: native + non-native + total USD, per-token breakdown, explorer link.
