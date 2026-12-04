@@ -2,7 +2,7 @@ name: contract-scan
 on:
   workflow_dispatch:
     inputs:
-      n: {description: contracts to scan, default: '120'}
+      n: {description: contracts to scan, default: '500'}
   push:
     paths: ['ventures/contract_scan/**', '.github/workflows/contract-scan.yml']
 permissions:
@@ -10,22 +10,23 @@ permissions:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.11'}
       - run: pip install slither-analyzer solc-select
-      - name: Run base-rate contract scan
+      - name: Run triaged contract scan (v5)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
-          N_CONTRACTS: ${{ github.event.inputs.n || '300' }}
+          N_CONTRACTS: ${{ github.event.inputs.n || '500' }}
+          MAX_MINUTES: '95'
         run: python ventures/contract_scan/scan_contracts.py 2>&1 | tee ventures/contract_scan/results/stdout.txt || true
       - if: always()
         run: |
           git config user.name "data-bot"
           git config user.email "data-bot@users.noreply.github.com"
           git add ventures/contract_scan/results/ || true
-          git commit -m "contract-scan base-rate results" || exit 0
+          git commit -m "contract-scan v5 triaged results" || exit 0
           for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 10; done

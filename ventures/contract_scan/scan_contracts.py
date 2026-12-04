@@ -1,13 +1,23 @@
 """
-Pilot: base-rate test for the vulnerability-disclosure idea.
-Question it answers: if we scan real verified smart contracts, how OFTEN do we find a
-serious issue, and how fast? ("scan 6 months to find 1" = no business.)
+Pilot v5: the DEFINITIVE base-rate test for the vulnerability-disclosure idea.
 
-Safe + legitimate: static analysis (Slither) on PUBLIC, already-verified contract source
-pulled from the open Smart Contract Sanctuary archive on GitHub. We record only
-address + name + detector class + severity + confidence. NO exploit detail is stored.
+Question: if we scan real verified contracts uninvited, how often is there a bug a
+customer would actually pay to be warned about -- i.e. "an ARBITRARY, UNPRIVILEGED
+caller can steal funds or seize control" -- AND does the contract hold real money?
 
-Runs on GitHub Actions (needs solc downloads + network). No API key required.
+v5 fixes the false-positive problem v1-v4 had: it no longer calls a finding "critical"
+just because Slither lit up. It TRIAGES each critical finding by access control:
+
+  - privileged : the vulnerable function is owner/admin/role-gated  -> NOT sellable
+                 (this is the PudgyPhenguins case: onlyTeamOrOwner withdraw to a
+                  fixed address; Slither's arbitrary-send flag there is a FALSE POSITIVE)
+  - open       : no access control -> anyone can call it            -> the sellable set
+  - drain-to-caller : an OPEN send whose destination is msg.sender / a caller-supplied
+                      param -> the strongest "anyone drains to themselves" subset
+
+Safe + legitimate: static analysis on PUBLIC, already-verified source from the open
+Smart Contract Sanctuary archive. We store only address + name + detector class +
+triage label + value. NO exploit detail. Runs on GitHub Actions (needs solc + network).
 """
 import os, re, json, time, random, subprocess, csv
 import urllib.request, urllib.parse
@@ -21,11 +31,18 @@ REPO = "tintinweb/smart-contract-sanctuary-ethereum"
 API = f"https://api.github.com/repos/{REPO}/contents"
 RAW = f"https://raw.githubusercontent.com/{REPO}/master"
 N_TARGET = int(os.environ.get("N_CONTRACTS", "120"))
-# serious detectors worth a human's time
+
+# Detectors kept as "findings" (High/Medium). The CRITICAL subset is "anyone can take
+# the money or take control" IF unprotected -- that's what triage decides.
 HIGH_VALUE = {"reentrancy-eth", "reentrancy-no-eth", "arbitrary-send-eth",
               "arbitrary-send-erc20", "suicidal", "unprotected-upgrade",
               "controlled-delegatecall", "tx-origin", "unchecked-transfer",
               "weak-prng", "incorrect-equality"}
+CRITICAL = {"suicidal", "arbitrary-send-eth", "arbitrary-send-erc20",
+            "controlled-delegatecall", "unprotected-upgrade"}
+# arbitrary-send detectors where we additionally check the destination
+SEND = {"arbitrary-send-eth", "arbitrary-send-erc20"}
+
 log = []
 def L(m): print(m, flush=True); log.append(str(m))
 def flush(): (OUT / "log.txt").write_text("\n".join(log))
@@ -33,11 +50,6 @@ def flush(): (OUT / "log.txt").write_text("\n".join(log))
 ALCHEMY = os.environ.get("ALCHEMY_API_KEY", "").strip()
 ALCHEMY_URL = ALCHEMY if ALCHEMY.startswith("http") else f"https://eth-mainnet.g.alchemy.com/v2/{ALCHEMY}"
 
-# CRITICAL = "anyone can take the money or take control" - the genuinely serious subset.
-CRITICAL = {"suicidal", "arbitrary-send-eth", "arbitrary-send-erc20",
-            "controlled-delegatecall", "unprotected-upgrade"}
-
-# Only value REAL money - major tokens, not spam airdrops.
 MAJORS = {
     "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": ("USDC", 6, "usd"),
     "0xdac17f958d2ee523a2206206994597c13d831ec7": ("USDT", 6, "usd"),
@@ -47,6 +59,7 @@ MAJORS = {
 }
 PRICES = {"eth": 3000.0, "btc": 90000.0, "usd": 1.0}
 
+# ---------- RPC / value ----------
 def rpc(method, params):
     req = urllib.request.Request(ALCHEMY_URL, method="POST",
         data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
@@ -67,9 +80,6 @@ def fetch_prices():
         L(f"price fetch failed, using fallbacks: {e}")
 
 def contract_value(addr):
-    """Return (eth_balance, real_value_usd, holdings_str).
-    real_value_usd = ETH + major tokens (priced). holdings_str lists ALL tokens held
-    so you can eyeball meme-vs-real; only majors contribute to the USD total."""
     a = addr if addr.lower().startswith("0x") else "0x" + addr
     eth, tok_usd, holdings = 0.0, 0.0, []
     if not ALCHEMY:
@@ -80,7 +90,7 @@ def contract_value(addr):
     except Exception:
         pass
     try:
-        tb = rpc("alchemy_getTokenBalances", [a])          # ALL tokens
+        tb = rpc("alchemy_getTokenBalances", [a])
         nonzero = [(t.get("contractAddress", "").lower(), int(t["tokenBalance"], 16))
                    for t in (tb or {}).get("tokenBalances", [])
                    if t.get("tokenBalance") and int(t["tokenBalance"], 16) > 0]
@@ -101,6 +111,7 @@ def contract_value(addr):
         pass
     return eth, eth * PRICES["eth"] + tok_usd, "; ".join(holdings)
 
+# ---------- corpus ----------
 def gh(url):
     req = urllib.request.Request(url, headers={"User-Agent": "scan", "Accept": "application/vnd.github+json"})
     tok = os.environ.get("GITHUB_TOKEN")
@@ -109,7 +120,6 @@ def gh(url):
         return json.loads(r.read().decode())
 
 def list_sol_files():
-    """Collect a sample of .sol file paths from a few mainnet subdirectories."""
     paths = []
     try:
         subdirs = [d["name"] for d in gh(f"{API}/contracts/mainnet") if d["type"] == "dir"]
@@ -153,6 +163,102 @@ def ensure_solc(ver):
     except Exception:
         return False
 
+# ---------- triage (the v5 core) ----------
+# Access-control signals that mean "not just anyone can call this".
+AC_KEYWORDS = re.compile(
+    r"\b(only[A-Za-z]+|is[A-Z][A-Za-z]*|requiresauth|authorized|restricted|onlyrole|"
+    r"hasrole|_checkrole|_checkowner|ownable|governance|onlygov|onlyadmin|onlyowner|"
+    r"onlyoperator|onlyminter|onlymanager|onlyteam)\b", re.I)
+
+def _func_header_and_body(src, func_name):
+    """Return (header_text, body_text) for the first definition of func_name, or (None, None).
+    header = everything between the param list and the opening brace (holds modifiers/visibility)."""
+    m = re.search(r"function\s+" + re.escape(func_name) + r"\s*\(", src)
+    if not m:
+        return None, None
+    i = m.end()  # just after '('
+    # walk to end of param list (balance parens)
+    depth = 1
+    while i < len(src) and depth:
+        if src[i] == "(": depth += 1
+        elif src[i] == ")": depth -= 1
+        i += 1
+    header_start = i
+    brace = src.find("{", i)
+    semi = src.find(";", i)
+    if brace == -1 or (semi != -1 and semi < brace):
+        return (src[header_start:semi] if semi != -1 else None), None  # declaration only
+    header = src[header_start:brace]
+    # walk body braces
+    j = brace + 1; depth = 1
+    while j < len(src) and depth:
+        if src[j] == "{": depth += 1
+        elif src[j] == "}": depth -= 1
+        j += 1
+    return header, src[brace + 1:j - 1]
+
+def access_controlled(src, func_name):
+    """True = owner/admin/role gated; False = open to anyone; None = unknown."""
+    if not func_name:
+        return None
+    header, body = _func_header_and_body(src, func_name)
+    if header is None and body is None:
+        return None
+    # 1) modifier / keyword in the function header (e.g. 'public onlyTeamOrOwner')
+    if header and AC_KEYWORDS.search(header):
+        return True
+    # 2) inline guard in the body: require/if on msg.sender vs an owner/admin/role
+    if body:
+        if re.search(r"(require|if)\s*\(.{0,120}msg\.sender.{0,120}(owner|admin|role|governance|team|_msgSender)",
+                     body, re.I | re.S):
+            return True
+        if re.search(r"(require|if)\s*\(.{0,120}(owner|admin|role|governance|team).{0,120}msg\.sender",
+                     body, re.I | re.S):
+            return True
+        if re.search(r"_checkOwner\s*\(|_checkRole\s*\(|_onlyOwner\s*\(", body):
+            return True
+    # 3) internal/private can't be called by "anyone" directly; reachability needs the
+    #    call graph we don't have from text -> defer to manual review (unclear), don't
+    #    count as open.
+    if header and re.search(r"\b(internal|private)\b", header):
+        return None
+    if header is not None or body is not None:
+        return False
+    return None
+
+def drains_to_caller(src, func_name):
+    """For an OPEN arbitrary-send: does value go to msg.sender or a caller-supplied param?"""
+    header, body = _func_header_and_body(src, func_name)
+    if not body:
+        return False
+    # param names from the signature
+    params = []
+    m2 = re.search(r"function\s+" + re.escape(func_name) + r"\s*\(", src)
+    if m2:
+        i = m2.end(); depth = 1; start = i
+        while i < len(src) and depth:
+            if src[i] == "(": depth += 1
+            elif src[i] == ")": depth -= 1
+            i += 1
+        plist = src[start:i - 1]
+        for part in plist.split(","):
+            toks = part.strip().split()
+            if len(toks) >= 2:
+                params.append(toks[-1].lstrip("_").strip())
+    targets = [r"msg\.sender"] + [re.escape(p) for p in params if p]
+    for t in targets:
+        tok = r"(?<![A-Za-z0-9_])" + t
+        # (a) recipient is the call object:  payable(msg.sender).transfer(..) | to.call{..}(..) | to.send(..)
+        if re.search(r"(payable\s*\(\s*)?" + tok + r"\s*\)?\s*\.\s*(transfer|send|call)", body, re.I):
+            return True
+        # (b) recipient passed as an argument:  token.transfer(msg.sender, amt) | .call{..}(.. to ..)
+        if re.search(r"\.\s*(transfer|send|call)\b[^;]{0,140}" + tok, body, re.I):
+            return True
+        # (c) selfdestruct(msg.sender)
+        if re.search(r"selfdestruct\s*\(\s*(payable\s*\(\s*)?" + tok, body, re.I):
+            return True
+    return False
+
 def slither_one(path, src):
     addr = Path(path).name.split("_")[0]
     ver = pick_solc(src)
@@ -160,6 +266,7 @@ def slither_one(path, src):
         return {"addr": addr, "status": "no-solc"}
     f = WORK / "c.sol"; f.write_text(src)
     outj = WORK / "o.json"
+    outj.unlink(missing_ok=True)
     env = dict(os.environ, SOLC_VERSION=ver)
     try:
         subprocess.run(["slither", str(f), "--json", str(outj)],
@@ -175,24 +282,45 @@ def slither_one(path, src):
     outj.unlink(missing_ok=True)
     if not data.get("success"):
         return {"addr": addr, "status": "compile-fail"}
+
     findings = []
     for d in data.get("results", {}).get("detectors", []):
-        if d.get("impact") in ("High", "Medium"):
-            findings.append({"detector": d.get("check"), "impact": d.get("impact"),
-                             "confidence": d.get("confidence"),
-                             "high_value": d.get("check") in HIGH_VALUE,
-                             "critical": d.get("check") in CRITICAL})
+        if d.get("impact") not in ("High", "Medium"):
+            continue
+        check = d.get("check")
+        # pull the function this finding is about
+        fname = None
+        for el in d.get("elements", []):
+            if el.get("type") == "function":
+                fname = el.get("name"); break
+        is_crit = check in CRITICAL
+        triage = ""
+        if is_crit:
+            ac = access_controlled(src, fname) if fname else None
+            if ac is True:
+                triage = "privileged"          # owner/admin only -> false positive for theft
+            elif ac is False:
+                triage = "open"                # anyone can call -> sellable
+                if check in SEND and fname and drains_to_caller(src, fname):
+                    triage = "drain-to-caller"  # strongest: anyone drains to themselves
+            else:
+                triage = "unclear"             # couldn't resolve the function
+        findings.append({"detector": check, "impact": d.get("impact"),
+                         "confidence": d.get("confidence"), "func": fname or "",
+                         "high_value": check in HIGH_VALUE, "critical": is_crit,
+                         "triage": triage})
     return {"addr": addr, "status": "ok", "findings": findings,
             "name": Path(path).stem.split("_", 1)[-1]}
 
+# ---------- main ----------
 def main():
     t0 = time.time()
     fetch_prices()
     paths = list_sol_files()
     L(f"sampled {len(paths)} contracts to scan")
-    contracts = {}   # addr -> {name, findings:[...]}
+    contracts = {}
     ok = 0
-    max_min = float(os.environ.get("MAX_MINUTES", "0"))   # 0 = no cap
+    max_min = float(os.environ.get("MAX_MINUTES", "0"))
     for i, p in enumerate(paths):
         if max_min and (time.time() - t0) / 60 > max_min:
             L(f"hit time cap of {max_min} min after {i} contracts - stopping"); break
@@ -209,70 +337,101 @@ def main():
             L(f"  [{i}/{len(paths)}] compiled_ok={ok} flagged={len(contracts)}")
         time.sleep(0.05)
 
-    # value flagged contracts in REAL USD (ETH + major tokens only, no spam)
-    L(f"\nvaluing {len(contracts)} flagged contracts in real USD (+ all token holdings)...")
+    # classify each contract by its STRONGEST triage label
+    def best_label(c):
+        labels = {f["triage"] for f in c["findings"] if f["critical"]}
+        for lab in ("drain-to-caller", "open", "unclear", "privileged"):
+            if lab in labels:
+                return lab
+        return ""
     for addr, c in contracts.items():
+        c["label"] = best_label(c)
+
+    # value only the ones that still look sellable (open / drain / unclear) + privileged for contrast
+    to_value = {a: c for a, c in contracts.items() if c["label"]}
+    L(f"\nvaluing {len(to_value)} contracts with a critical finding in real USD...")
+    for addr, c in to_value.items():
         eth, usd, holds = contract_value(addr)
         c["eth"], c["usd"], c["holdings"] = eth, usd, holds
         time.sleep(0.03)
+    for addr, c in contracts.items():
+        c.setdefault("eth", 0.0); c.setdefault("usd", 0.0); c.setdefault("holdings", "")
 
+    # ---- CSVs ----
     rows = []
     for addr, c in contracts.items():
         for f in c["findings"]:
             rows.append({"address": addr, "name": c["name"], "detector": f["detector"],
                          "impact": f["impact"], "confidence": f["confidence"],
-                         "critical": f["critical"], "value_usd": round(c["usd"], 2),
-                         "eth_balance": round(c["eth"], 4)})
+                         "func": f["func"], "critical": f["critical"], "triage": f["triage"],
+                         "value_usd": round(c["usd"], 2), "eth_balance": round(c["eth"], 4)})
     rows.sort(key=lambda r: r["value_usd"], reverse=True)
     with open(OUT / "findings.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["address", "name", "detector", "impact",
-                                           "confidence", "critical", "value_usd", "eth_balance"])
+        w = csv.DictWriter(fh, fieldnames=["address", "name", "detector", "impact", "confidence",
+                                           "func", "critical", "triage", "value_usd", "eth_balance"])
         w.writeheader(); w.writerows(rows)
 
     summary = []
     for addr, c in contracts.items():
         crit = [f for f in c["findings"] if f["critical"]]
         summary.append({"address": addr, "name": c["name"], "value_usd": round(c["usd"], 2),
-                        "eth_balance": round(c["eth"], 4), "n_critical": len(crit),
+                        "eth_balance": round(c["eth"], 4), "label": c["label"],
+                        "n_critical": len(crit),
                         "critical_classes": ",".join(sorted({f["detector"] for f in crit})),
                         "holdings": c.get("holdings", "")})
     summary.sort(key=lambda s: s["value_usd"], reverse=True)
     with open(OUT / "contracts_summary.csv", "w", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=["address", "name", "value_usd", "eth_balance",
+        w = csv.DictWriter(fh, fieldnames=["address", "name", "value_usd", "eth_balance", "label",
                                            "n_critical", "critical_classes", "holdings"])
         w.writeheader(); w.writerows(summary)
 
-    crit_contracts = [c for c in contracts.values() if any(f["critical"] for f in c["findings"])]
-    def cnt(thr): return sum(1 for c in crit_contracts if c["usd"] > thr)
+    # ---- the numbers that decide it ----
+    raw_crit = [c for c in contracts.values() if any(f["critical"] for f in c["findings"])]
+    openish = [c for c in contracts.values() if c["label"] in ("open", "drain-to-caller")]
+    drain = [c for c in contracts.values() if c["label"] == "drain-to-caller"]
+    priv = [c for c in contracts.values() if c["label"] == "privileged"]
+    unclear = [c for c in contracts.values() if c["label"] == "unclear"]
+    def cnt(lst, thr): return sum(1 for c in lst if c["usd"] > thr)
+
     mins = (time.time() - t0) / 60
-    L("\n==== CRITICAL + REAL VALUE RESULT ====")
-    L(f"sampled {len(paths)} | analysed {ok} | flagged(any) {len(contracts)}")
-    L(f"contracts with a CRITICAL bug (anyone withdraw/own/send): {len(crit_contracts)} "
-      f"({100*len(crit_contracts)/max(ok,1):.0f}% of analysed)")
-    L(f"...and real value >$10: {cnt(10)}  |  >$1k: {cnt(1000)}  |  >$10k: {cnt(10000)}")
-    L(f"time: {mins:.1f} min")
-    top = Counter(f["detector"] for c in contracts.values() for f in c["findings"] if f["critical"]).most_common(8)
-    L("critical detectors seen: " + ", ".join(f"{k}={v}" for k, v in top))
-    L("\nCRITICAL-bug contracts, by real value:")
+    L("\n==== v5 TRIAGED RESULT ====")
+    L(f"sampled {len(paths)} | analysed {ok} | flagged(any finding) {len(contracts)}")
+    L(f"raw critical (detector class only, v4-style): {len(raw_crit)} ({100*len(raw_crit)/max(ok,1):.0f}% of analysed)")
+    L(f"  -> privileged (owner/admin only = FALSE POSITIVE for theft): {len(priv)}")
+    L(f"  -> unclear (couldn't resolve function): {len(unclear)}")
+    L(f"  -> OPEN (anyone can call = sellable): {len(openish)} ({100*len(openish)/max(ok,1):.1f}% of analysed)")
+    L(f"       of which drain-to-caller (anyone drains to self): {len(drain)}")
+    L(f"\nOPEN critical AND real value  >$10: {cnt(openish,10)} | >$1k: {cnt(openish,1000)} | >$10k: {cnt(openish,10000)}")
+    L(f"drain-to-caller AND real value >$10: {cnt(drain,10)} | >$1k: {cnt(drain,1000)} | >$10k: {cnt(drain,10000)}")
+
+    L("\nOPEN/drain contracts with real value >$10 (verify these by hand):")
     shown = 0
     for s in summary:
-        if s["n_critical"] > 0:
-            L(f"  ${s['value_usd']:>10,.0f}  {s['name'][:20]:20} | {s['critical_classes']:18} | holds: {s['holdings'][:70]}")
+        if s["label"] in ("open", "drain-to-caller") and s["value_usd"] > 10:
+            L(f"  ${s['value_usd']:>12,.0f}  [{s['label']:16}] {s['name'][:20]:20} | {s['critical_classes']:18} | {s['holdings'][:60]}")
             shown += 1
-        if shown >= 15:
+        if shown >= 25:
             break
     if shown == 0:
-        L("  (no contract had a critical bug)")
-    big = cnt(10000)
-    verdict = ("REAL TARGETS EXIST - critical bugs in contracts holding >$10k; worth pursuing"
-               if big >= 2 else
-               "MARGINAL - critical bugs are almost never in well-funded contracts; the valuable pond is tiny/picked-over")
-    L(f"VERDICT: {verdict}")
+        L("  (none: no open/drainable critical bug sits in a contract holding >$10)")
+
+    open_valuable = cnt(openish, 1000)
+    verdict = ("REAL TARGETS EXIST - unprivileged-exploitable bugs in contracts holding >$1k; worth a proper look"
+               if open_valuable >= 3 else
+               "NOT A BUSINESS - after killing owner-only false positives, ~no unprivileged-exploitable bug sits in a funded contract")
+    L(f"\nVERDICT: {verdict}")
+
     (OUT / "REPORT.md").write_text(
-        f"# Contract scan - critical access-control bugs + real USD value\n\n"
-        f"- analysed: {ok}/{len(paths)}\n- with a CRITICAL bug (anyone withdraw/own/send): {len(crit_contracts)}\n"
-        f"- critical AND real value >$10: {cnt(10)} | >$1k: {cnt(1000)} | >$10k: {cnt(10000)}\n\n"
-        f"**{verdict}**\n\nSee contracts_summary.csv (sorted by real USD value).\n")
+        "# Contract scan v5 - triaged (access-control aware)\n\n"
+        f"- analysed: {ok}/{len(paths)}\n"
+        f"- raw critical (v4-style, detector class only): {len(raw_crit)}\n"
+        f"- privileged / owner-only (FALSE POSITIVE for theft): {len(priv)}\n"
+        f"- unclear: {len(unclear)}\n"
+        f"- **OPEN (anyone can call): {len(openish)}**  (drain-to-caller: {len(drain)})\n\n"
+        f"- OPEN AND value >$10: {cnt(openish,10)} | >$1k: {cnt(openish,1000)} | >$10k: {cnt(openish,10000)}\n"
+        f"- drain-to-caller AND value >$1k: {cnt(drain,1000)}\n\n"
+        f"**VERDICT: {verdict}**\n\n"
+        "findings.csv has a `triage` column; contracts_summary.csv has a `label` per contract.\n")
     flush()
 
 if __name__ == "__main__":
