@@ -1,0 +1,74 @@
+=== contract scan v5 | chain=bsc | repo=tintinweb/smart-contract-sanctuary-bsc ===
+prices: ETH=$1574 BNB=$500 MATIC=$0.13 BTC=$51510
+canary 0xbb4cdb9c value=$771,129,930 -> RPC value pipeline OK
+  dir 51: 1000 contracts (running total 1000)
+sampled 500 contracts to scan
+  [0/500] compiled_ok=1 flagged=1
+  [10/500] compiled_ok=9 flagged=5
+  [20/500] compiled_ok=16 flagged=11
+  [30/500] compiled_ok=23 flagged=15
+  [40/500] compiled_ok=32 flagged=23
+  [50/500] compiled_ok=41 flagged=30
+  [60/500] compiled_ok=50 flagged=35
+  [70/500] compiled_ok=58 flagged=41
+  [80/500] compiled_ok=64 flagged=47
+  [90/500] compiled_ok=73 flagged=55
+  [100/500] compiled_ok=80 flagged=60
+  [110/500] compiled_ok=90 flagged=67
+  [120/500] compiled_ok=98 flagged=73
+  [130/500] compiled_ok=106 flagged=79
+  [140/500] compiled_ok=114 flagged=85
+  [150/500] compiled_ok=123 flagged=91
+  [160/500] compiled_ok=129 flagged=95
+  [170/500] compiled_ok=137 flagged=99
+  [180/500] compiled_ok=144 flagged=105
+  [190/500] compiled_ok=152 flagged=111
+  [200/500] compiled_ok=158 flagged=117
+  [210/500] compiled_ok=164 flagged=121
+  [220/500] compiled_ok=170 flagged=127
+  [230/500] compiled_ok=178 flagged=133
+  [240/500] compiled_ok=188 flagged=141
+  [250/500] compiled_ok=197 flagged=148
+  [260/500] compiled_ok=206 flagged=157
+  [270/500] compiled_ok=216 flagged=164
+  [280/500] compiled_ok=225 flagged=170
+  [290/500] compiled_ok=233 flagged=177
+  [300/500] compiled_ok=242 flagged=185
+  [310/500] compiled_ok=248 flagged=190
+  [320/500] compiled_ok=255 flagged=194
+  [330/500] compiled_ok=263 flagged=201
+  [340/500] compiled_ok=271 flagged=208
+  [350/500] compiled_ok=280 flagged=217
+  [360/500] compiled_ok=289 flagged=223
+  [370/500] compiled_ok=297 flagged=228
+  [380/500] compiled_ok=305 flagged=233
+  [390/500] compiled_ok=313 flagged=240
+  [400/500] compiled_ok=322 flagged=247
+  [410/500] compiled_ok=330 flagged=254
+  [420/500] compiled_ok=339 flagged=263
+  [430/500] compiled_ok=347 flagged=269
+  [440/500] compiled_ok=354 flagged=276
+  [450/500] compiled_ok=361 flagged=282
+  [460/500] compiled_ok=369 flagged=289
+  [470/500] compiled_ok=378 flagged=298
+  [480/500] compiled_ok=386 flagged=305
+  [490/500] compiled_ok=394 flagged=312
+
+valuing 119 contracts with a critical finding in real USD...
+
+==== v5 TRIAGED RESULT [chain=bsc] ====
+sampled 500 | analysed 401 | flagged(any finding) 317
+raw critical (detector class only, v4-style): 119 (30% of analysed)
+  -> privileged (owner/admin only = FALSE POSITIVE for theft): 1
+  -> unclear (couldn't resolve function): 75
+  -> OPEN (anyone can call = sellable): 43 (10.7% of analysed)
+       of which drain-to-caller (anyone drains to self): 2
+
+OPEN critical AND real value  >$10: 0 | >$1k: 0 | >$10k: 0
+drain-to-caller AND real value >$10: 0 | >$1k: 0 | >$10k: 0
+
+OPEN/drain contracts with real value >$10 (verify these by hand):
+  (none: no open/drainable critical bug sits in a contract holding >$10)
+
+rpc_value_ok=True
+VERDICT: NOT A BUSINESS - after killing owner-only false positives, ~no unprivileged-exploitable bug sits in a funded contract
