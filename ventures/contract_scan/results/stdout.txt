@@ -1,72 +1,75 @@
-prices: ETH=$1547 BTC=$50956
-  dir 29: 994 contracts (running total 994)
-  dir 38: 999 contracts (running total 1993)
+=== contract scan v5 | chain=ethereum | repo=tintinweb/smart-contract-sanctuary-ethereum ===
+prices: ETH=$1544 BNB=$495 MATIC=$0.13 BTC=$50438
+canary 0xc02aaa39 value=$3,579,504,073 -> RPC value pipeline OK
+  dir 9c: 998 contracts (running total 998)
+  dir 7a: 999 contracts (running total 1997)
 sampled 500 contracts to scan
-  [0/500] compiled_ok=1 flagged=1
-  [10/500] compiled_ok=8 flagged=7
-  [20/500] compiled_ok=11 flagged=9
-  [30/500] compiled_ok=15 flagged=11
-  [40/500] compiled_ok=17 flagged=12
-  [50/500] compiled_ok=22 flagged=13
-  [60/500] compiled_ok=27 flagged=17
-  [70/500] compiled_ok=31 flagged=19
-  [80/500] compiled_ok=34 flagged=22
-  [90/500] compiled_ok=37 flagged=24
-  [100/500] compiled_ok=41 flagged=27
-  [110/500] compiled_ok=46 flagged=31
-  [120/500] compiled_ok=52 flagged=36
-  [130/500] compiled_ok=56 flagged=37
-  [140/500] compiled_ok=58 flagged=39
-  [150/500] compiled_ok=66 flagged=46
-  [160/500] compiled_ok=71 flagged=49
-  [170/500] compiled_ok=75 flagged=51
-  [180/500] compiled_ok=78 flagged=54
-  [190/500] compiled_ok=85 flagged=59
-  [200/500] compiled_ok=91 flagged=65
-  [210/500] compiled_ok=92 flagged=66
-  [220/500] compiled_ok=98 flagged=72
-  [230/500] compiled_ok=103 flagged=77
-  [240/500] compiled_ok=107 flagged=79
-  [250/500] compiled_ok=111 flagged=82
-  [260/500] compiled_ok=114 flagged=84
-  [270/500] compiled_ok=118 flagged=88
-  [280/500] compiled_ok=122 flagged=90
-  [290/500] compiled_ok=128 flagged=95
-  [300/500] compiled_ok=130 flagged=97
-  [310/500] compiled_ok=136 flagged=101
-  [320/500] compiled_ok=142 flagged=106
-  [330/500] compiled_ok=148 flagged=111
-  [340/500] compiled_ok=151 flagged=114
-  [350/500] compiled_ok=157 flagged=118
-  [360/500] compiled_ok=161 flagged=122
-  [370/500] compiled_ok=166 flagged=125
-  [380/500] compiled_ok=172 flagged=131
-  [390/500] compiled_ok=175 flagged=134
-  [400/500] compiled_ok=177 flagged=135
-  [410/500] compiled_ok=181 flagged=138
-  [420/500] compiled_ok=184 flagged=140
-  [430/500] compiled_ok=188 flagged=143
-  [440/500] compiled_ok=195 flagged=148
-  [450/500] compiled_ok=198 flagged=150
-  [460/500] compiled_ok=204 flagged=155
-  [470/500] compiled_ok=211 flagged=161
-  [480/500] compiled_ok=216 flagged=166
-  [490/500] compiled_ok=220 flagged=169
+  [0/500] compiled_ok=0 flagged=0
+  [10/500] compiled_ok=4 flagged=3
+  [20/500] compiled_ok=10 flagged=9
+  [30/500] compiled_ok=14 flagged=12
+  [40/500] compiled_ok=18 flagged=15
+  [50/500] compiled_ok=25 flagged=20
+  [60/500] compiled_ok=29 flagged=23
+  [70/500] compiled_ok=31 flagged=24
+  [80/500] compiled_ok=35 flagged=27
+  [90/500] compiled_ok=42 flagged=34
+  [100/500] compiled_ok=45 flagged=37
+  [110/500] compiled_ok=50 flagged=40
+  [120/500] compiled_ok=54 flagged=43
+  [130/500] compiled_ok=61 flagged=47
+  [140/500] compiled_ok=65 flagged=51
+  [150/500] compiled_ok=69 flagged=52
+  [160/500] compiled_ok=74 flagged=54
+  [170/500] compiled_ok=80 flagged=58
+  [180/500] compiled_ok=86 flagged=61
+  [190/500] compiled_ok=90 flagged=64
+  [200/500] compiled_ok=93 flagged=67
+  [210/500] compiled_ok=97 flagged=69
+  [220/500] compiled_ok=102 flagged=73
+  [230/500] compiled_ok=106 flagged=77
+  [240/500] compiled_ok=110 flagged=81
+  [250/500] compiled_ok=114 flagged=83
+  [260/500] compiled_ok=119 flagged=86
+  [270/500] compiled_ok=124 flagged=91
+  [280/500] compiled_ok=128 flagged=93
+  [290/500] compiled_ok=133 flagged=97
+  [300/500] compiled_ok=141 flagged=102
+  [310/500] compiled_ok=145 flagged=103
+  [320/500] compiled_ok=147 flagged=104
+  [330/500] compiled_ok=152 flagged=108
+  [340/500] compiled_ok=154 flagged=110
+  [350/500] compiled_ok=161 flagged=116
+  [360/500] compiled_ok=163 flagged=118
+  [370/500] compiled_ok=165 flagged=120
+  [380/500] compiled_ok=171 flagged=126
+  [390/500] compiled_ok=180 flagged=133
+  [400/500] compiled_ok=187 flagged=138
+  [410/500] compiled_ok=192 flagged=140
+  [420/500] compiled_ok=196 flagged=143
+  [430/500] compiled_ok=202 flagged=146
+  [440/500] compiled_ok=207 flagged=151
+  [450/500] compiled_ok=211 flagged=155
+  [460/500] compiled_ok=218 flagged=160
+  [470/500] compiled_ok=223 flagged=164
+  [480/500] compiled_ok=227 flagged=168
+  [490/500] compiled_ok=230 flagged=170
 
-valuing 38 contracts with a critical finding in real USD...
+valuing 52 contracts with a critical finding in real USD...
 
-==== v5 TRIAGED RESULT ====
-sampled 500 | analysed 223 | flagged(any finding) 172
-raw critical (detector class only, v4-style): 38 (17% of analysed)
-  -> privileged (owner/admin only = FALSE POSITIVE for theft): 1
-  -> unclear (couldn't resolve function): 30
-  -> OPEN (anyone can call = sellable): 7 (3.1% of analysed)
-       of which drain-to-caller (anyone drains to self): 2
+==== v5 TRIAGED RESULT [chain=ethereum] ====
+sampled 500 | analysed 232 | flagged(any finding) 172
+raw critical (detector class only, v4-style): 52 (22% of analysed)
+  -> privileged (owner/admin only = FALSE POSITIVE for theft): 4
+  -> unclear (couldn't resolve function): 37
+  -> OPEN (anyone can call = sellable): 11 (4.7% of analysed)
+       of which drain-to-caller (anyone drains to self): 3
 
-OPEN critical AND real value  >$10: 1 | >$1k: 0 | >$10k: 0
+OPEN critical AND real value  >$10: 0 | >$1k: 0 | >$10k: 0
 drain-to-caller AND real value >$10: 0 | >$1k: 0 | >$10k: 0
 
 OPEN/drain contracts with real value >$10 (verify these by hand):
-  $          25  [open            ] YGE                  | arbitrary-send-eth | YGE:6.5e+09
+  (none: no open/drainable critical bug sits in a contract holding >$10)
 
+rpc_value_ok=True
 VERDICT: NOT A BUSINESS - after killing owner-only false positives, ~no unprivileged-exploitable bug sits in a funded contract
